@@ -221,22 +221,6 @@ export function sanitizeArray<T = any>(
 }
 
 /**
- * Strip HTML tags from string (basic XSS prevention)
- *
- * @param input - String that may contain HTML
- * @returns String with HTML tags removed
- *
- * Note: For rich text, use a proper HTML sanitizer like DOMPurify
- */
-export function stripHtmlTags(input: string): string {
-  if (typeof input !== 'string') {
-    return input;
-  }
-
-  return input.replace(/<[^>]*>/g, '');
-}
-
-/**
  * Validate that object only contains expected keys
  * Throws error if unexpected keys found
  *
