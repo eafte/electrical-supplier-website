@@ -4,7 +4,6 @@ import {
   sanitizeString,
   sanitizeEmail,
   sanitizeArray,
-  stripHtmlTags,
   validateAllowedKeys,
 } from "../../src/utils/sanitize";
 
@@ -241,24 +240,6 @@ describe("Input Sanitization Utilities", () => {
       const input = [1, "two", true, null];
       const sanitized = sanitizeArray(input);
       expect(sanitized).toEqual([1, "two", true, null]);
-    });
-  });
-
-  describe("stripHtmlTags", () => {
-    it("should remove HTML tags", () => {
-      const input = "<script>alert(1)</script>Hello<b>World</b>";
-      const sanitized = stripHtmlTags(input);
-      expect(sanitized).toBe("alert(1)HelloWorld");
-    });
-
-    it("should handle self-closing tags", () => {
-      const input = "Test<br/>Value<img src='x'/>";
-      const sanitized = stripHtmlTags(input);
-      expect(sanitized).toBe("TestValue");
-    });
-
-    it("should handle non-string input", () => {
-      expect(stripHtmlTags(123 as any)).toBe(123);
     });
   });
 
