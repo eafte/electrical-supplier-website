@@ -165,16 +165,7 @@ class StorageService {
   }
 
   private async deleteLocal(key: string): Promise<void> {
-    const uploadDir = path.resolve(env.UPLOAD_DIR);
-    const filePath = path.join(uploadDir, key);
-
-    // Security check: ensure path is within upload directory
-    const resolvedPath = path.resolve(filePath);
-    const resolvedUploadDir = path.resolve(uploadDir);
-
-    if (key.includes("\\") || !resolvedPath.startsWith(resolvedUploadDir)) {
-      throw new AppError(403, "Invalid file path - path traversal detected");
-    }
+    const filePath = this.resolveLocalPath(key);
 
     if (fs.existsSync(filePath)) {
       fs.unlinkSync(filePath);
@@ -183,9 +174,22 @@ class StorageService {
   }
 
   private existsLocal(key: string): boolean {
-    const uploadDir = path.resolve(env.UPLOAD_DIR);
-    const filePath = path.join(uploadDir, key);
+    const filePath = this.resolveLocalPath(key);
     return fs.existsSync(filePath);
+  }
+
+  private resolveLocalPath(key: string): string {
+    const resolvedUploadDir = path.resolve(env.UPLOAD_DIR);
+    const resolvedPath = path.resolve(resolvedUploadDir, key);
+    const isWithinUploadDir =
+      resolvedPath === resolvedUploadDir ||
+      resolvedPath.startsWith(resolvedUploadDir + path.sep);
+
+    if (key.includes("\\") || !isWithinUploadDir) {
+      throw new AppError(403, "Invalid file path - path traversal detected");
+    }
+
+    return resolvedPath;
   }
 
   // ========== S3/R2 Storage Methods ==========
