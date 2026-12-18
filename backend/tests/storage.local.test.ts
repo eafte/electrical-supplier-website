@@ -129,4 +129,41 @@ describe('StorageService (local provider)', () => {
       fs.rmSync(uploadDir, { recursive: true, force: true });
     }
   });
+
+  test("delete() blocks a sibling folder that shares the upload dir name as a prefix", async () => {
+    const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'esw-storage-prefix-'));
+    const uploadDir = path.join(tempDir, 'uploads');
+    const siblingName = path.basename(uploadDir) + '-evil';
+    const siblingDir = path.join(tempDir, siblingName);
+    const secretPath = path.join(siblingDir, 'secret.txt');
+
+    try {
+      fs.mkdirSync(uploadDir);
+      fs.mkdirSync(siblingDir);
+      fs.writeFileSync(secretPath, 'secret', 'utf8');
+      const { storageService } = await importStorageServiceLocal(uploadDir);
+      const key = '../' + siblingName + '/secret.txt';
+
+      await expect(storageService.delete(key)).rejects.toThrow('Invalid file path');
+      expect(fs.existsSync(secretPath)).toBe(true);
+    } finally {
+      fs.rmSync(tempDir, { recursive: true, force: true });
+    }
+  });
+
+  test("exists() blocks traversal keys outside the upload dir", async () => {
+    const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'esw-storage-traversal-'));
+    const uploadDir = path.join(tempDir, 'uploads');
+    const outsidePath = path.join(tempDir, 'outside.txt');
+
+    try {
+      fs.mkdirSync(uploadDir);
+      fs.writeFileSync(outsidePath, 'outside', 'utf8');
+      const { storageService } = await importStorageServiceLocal(uploadDir);
+
+      await expect(storageService.exists('../outside.txt')).rejects.toThrow('Invalid file path');
+    } finally {
+      fs.rmSync(tempDir, { recursive: true, force: true });
+    }
+  });
 });
