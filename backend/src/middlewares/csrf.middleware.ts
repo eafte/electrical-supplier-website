@@ -14,6 +14,14 @@ const CSRF_COOKIE_NAME = "csrf-token";
 const CSRF_HEADER_NAME = "x-csrf-token";
 const CSRF_BODY_FIELD = "csrfToken";
 
+function isCsrfToken(value: unknown): value is string {
+  return (
+    typeof value === "string" &&
+    value.length === CSRF_TOKEN_LENGTH * 2 &&
+    /^[0-9a-f]+$/.test(value)
+  );
+}
+
 /**
  * Generate a cryptographically secure CSRF token
  */
@@ -93,10 +101,11 @@ export function validateCsrfToken(
   }
 
   // Validate tokens match (constant-time comparison to prevent timing attacks)
-  const isValid = crypto.timingSafeEqual(
-    Buffer.from(cookieToken),
-    Buffer.from(requestToken as string),
-  );
+  // Only compare tokens in the fixed-width hex format emitted by generateCsrfToken.
+  const isValid =
+    isCsrfToken(cookieToken) &&
+    isCsrfToken(requestToken) &&
+    crypto.timingSafeEqual(Buffer.from(cookieToken), Buffer.from(requestToken));
 
   if (!isValid) {
     logger.security({
