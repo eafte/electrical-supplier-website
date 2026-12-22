@@ -20,7 +20,7 @@ jobs:
   owasp-zap-baseline:
     name: OWASP ZAP Baseline Scan
     runs-on: ubuntu-latest
-    if: false  # Disabled - requires deployed application
+    if: false  # Disabled - no automated target scanning configured
 
     steps:
       - name: Checkout code
@@ -98,10 +98,10 @@ jobs:
           cache-dependency-path: backend/package-lock.json
       - run: npm ci --include=dev
       - run: npm run prisma:generate
-      - name: Test CSRF, uploads, malware handling and storage
+      - name: Test web security policies, CSRF, uploads, malware handling and storage
         run: |
           npm test -- --runInBand --ci --json --outputFile=security-results.json --runTestsByPath \
-            tests/csrf.routes.test.ts tests/upload.controller.test.ts \
+            tests/web-policy.test.ts tests/csrf.routes.test.ts tests/upload.controller.test.ts \
             tests/malware.service.test.ts tests/storage.local.test.ts tests/storage.service.test.ts
       - name: Upload test results
         if: always()
@@ -115,7 +115,7 @@ jobs:
   nuclei-scan:
     name: Nuclei Vulnerability Scan
     runs-on: ubuntu-latest
-    if: false  # Disabled - requires deployed application
+    if: false  # Disabled - no automated target scanning configured
 
     steps:
       - name: Checkout code
@@ -182,32 +182,17 @@ jobs:
           retention-days: 30
 
   ssl-tls-scan:
-    name: SSL/TLS Configuration Scan
-    runs-on: ubuntu-latest
-    # Disabled by default: requires PRODUCTION_URL repository variable.
-    # Enable after deployment.
-    if: false
-
+    name: Nginx TLS configuration (local fixture)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
     steps:
-      - name: Install testssl.sh
-        run: |
-          git clone --depth 1 https://github.com/drwetter/testssl.sh.git
-          cd testssl.sh
-
-      - name: Run SSL/TLS scan
-        run: |
-          cd testssl.sh
-          ./testssl.sh --severity MEDIUM --jsonfile ../testssl-report.json "$PRODUCTION_URL" || true
-        env:
-          PRODUCTION_URL: https://your-production-domain.example
-
-      - name: Upload SSL/TLS Report
-        uses: actions/upload-artifact@v3
-        if: always()
+      - uses: actions/checkout@v4
         with:
-          name: testssl-report
-          path: testssl-report.json
-          retention-days: 90
+          persist-credentials: false
+      - name: Check the documented Nginx TLS policy and negotiate TLS 1.2 and 1.3
+        run: bash scripts/check-nginx-tls.sh
 
   security-report:
     name: Generate Security Report
@@ -230,7 +215,7 @@ jobs:
             echo "| Custom security tests | $CUSTOM |"
             echo "| OWASP ZAP | $ZAP |"
             echo "| Nuclei | $NUCLEI |"
-            echo "| SSL/TLS | $TLS |"
+            echo "| Nginx TLS (local fixture only) | $TLS |"
             echo
             echo "Skipped checks provide no security assessment."
           } | tee security-summary.md >> "$GITHUB_STEP_SUMMARY"
@@ -242,6 +227,7 @@ jobs:
           retention-days: 90
       - name: Require successful tests and reject failed or cancelled scans
         env:
+          TLS: ${{ needs.ssl-tls-scan.result }}
           REQUIRED: ${{ needs.custom-security-tests.result }}
           FAILED: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}
-        run: test "$REQUIRED" = success && test "$FAILED" = false
+        run: test "$TLS" = success && test "$REQUIRED" = success && test "$FAILED" = false
