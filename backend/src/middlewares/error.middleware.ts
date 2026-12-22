@@ -96,8 +96,9 @@ export const errorHandler = (
   res: Response,
   _next: NextFunction,
 ): void => {
+  const url = req.originalUrl.split("?", 1)[0];
   const requestMeta = {
-    url: req.originalUrl,
+    url,
     method: req.method,
     requestId: (req as any).requestId,
   };
@@ -161,7 +162,7 @@ export const errorHandler = (
     // Operational errors (400-level) are expected, don't send to Sentry
     if (!err.isOperational || err.statusCode >= 500) {
       captureException(err, {
-        url: req.originalUrl,
+        url,
         method: req.method,
         statusCode: err.statusCode,
       });
@@ -169,14 +170,16 @@ export const errorHandler = (
   } else {
     // Unexpected errors always go to Sentry
     captureException(err, {
-      url: req.originalUrl,
+      url,
       method: req.method,
     });
   }
 
   // Handle AppError
   if (err instanceof AppError) {
-    ApiResponse.error(res, err.message, err.statusCode);
+    const hideDetails = env.NODE_ENV === "production" &&
+      (err.statusCode >= 500 || !err.isOperational);
+    ApiResponse.error(res, hideDetails ? "Internal server error" : err.message, err.statusCode);
     return;
   }
 
@@ -224,11 +227,11 @@ export const errorHandler = (
 
 // Not found handler
 export const notFoundHandler = (
-  req: Request,
+  _req: Request,
   res: Response,
   _next: NextFunction,
 ): void => {
-  ApiResponse.notFound(res, `Route ${req.originalUrl} not found`);
+  ApiResponse.notFound(res, "Route not found");
 };
 
 // Async handler wrapper

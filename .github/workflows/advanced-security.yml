@@ -42,32 +42,47 @@ jobs:
         with:
           category: "/language:${{matrix.language}}"
 
-  # Dependency vulnerability scanning with Snyk
-  snyk-scan:
-    name: Snyk Vulnerability Scan
+  # Do not expose the token to checkout, dependency scripts or forked PRs.
+  snyk-config:
+    name: Check Snyk configuration
     runs-on: ubuntu-24.04
-
-    # Disabled by default: requires SNYK_TOKEN secret (and secrets are not available for forks).
-    # Enable when configured.
-    if: false
-
+    permissions: {}
+    outputs:
+      enabled: ${{ steps.config.outputs.enabled }}
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
+      - id: config
+        env:
+          HAS_TOKEN: ${{ secrets.SNYK_TOKEN != '' }}
+        run: |
+          echo "enabled=$HAS_TOKEN" >> "$GITHUB_OUTPUT"
+          if [ "$HAS_TOKEN" != true ]; then
+            echo "Snyk skipped because SNYK_TOKEN is unavailable." >> "$GITHUB_STEP_SUMMARY"
+          fi
 
-      - name: Run Snyk to check for vulnerabilities (Backend)
-        uses: snyk/actions/node@master
-        continue-on-error: true
+  snyk-scan:
+    name: Snyk dependency audit
+    needs: snyk-config
+    if: needs.snyk-config.outputs.enabled == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
         with:
-          args: --severity-threshold=high --file=backend/package.json
-          command: test
-
-      - name: Run Snyk to check for vulnerabilities (Frontend)
-        uses: snyk/actions/node@master
-        continue-on-error: true
+          persist-credentials: false
+      - uses: snyk/actions/setup@11b673cfb4b0dc0d860a1323caa199d54950dcce
         with:
-          args: --severity-threshold=high --file=frontend/package.json
-          command: test
+          snyk-version: '1.1310.0'
+      - name: Check npm dependency manifests including dev dependencies
+        env:
+          SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
+        run: |
+          status=0
+          for manifest in package.json backend/package.json frontend/package.json; do
+            snyk test --file="$manifest" --package-manager=npm --dev --severity-threshold=high || status=1
+          done
+          exit "$status"
 
   # Repository filesystem vulnerability scanning
   trivy-scan:
@@ -235,7 +250,7 @@ jobs:
   security-summary:
     name: Security Scan Summary
     runs-on: ubuntu-24.04
-    needs: [sast-codeql, trivy-scan, security-headers-check, license-check, snyk-scan]
+    needs: [sast-codeql, trivy-scan, security-headers-check, license-check, snyk-config, snyk-scan]
     if: always()
 
     steps:
@@ -253,4 +268,9 @@ jobs:
           if [ "${{ needs.trivy-scan.result }}" != "success" ]; then echo "Failing job: trivy-scan"; failures=1; fi
           if [ "${{ needs.security-headers-check.result }}" != "success" ]; then echo "Failing job: security-headers-check"; failures=1; fi
           if [ "${{ needs.license-check.result }}" != "success" ]; then echo "Failing job: license-check"; failures=1; fi
+          if [ "${{ needs.snyk-config.result }}" != success ]; then failures=1; fi
+          if [ "${{ needs.snyk-config.outputs.enabled }}" = true ] && [ "${{ needs.snyk-scan.result }}" != success ]; then
+            echo "Failing job: snyk-scan"
+            failures=1
+          fi
           exit "$failures"

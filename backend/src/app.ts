@@ -5,7 +5,7 @@ import path from "path";
 import { randomUUID } from "crypto";
 import pinoHttp from "pino-http";
 import { env } from "./config/env";
-import { errorHandler, notFoundHandler } from "./middlewares/error.middleware";
+import { AppError, errorHandler, notFoundHandler } from "./middlewares/error.middleware";
 import { apiLimiter } from "./middlewares/rateLimit.middleware";
 import { logger } from "./utils/logger";
 
@@ -39,10 +39,15 @@ export const createApp = (): Application => {
       return "info";
     },
     customSuccessMessage: (req, res) => {
-      return `${req.method} ${req.url} ${res.statusCode}`;
+      return `${req.method} ${req.url?.split("?", 1)[0]} ${res.statusCode}`;
     },
     customErrorMessage: (req, res, err) => {
-      return `${req.method} ${req.url} ${res.statusCode} - ${err.message}`;
+      return `${req.method} ${req.url?.split("?", 1)[0]} ${res.statusCode} - ${err.message}`;
+    },
+    // Keep query values, bodies and credentials out of HTTP access logs.
+    serializers: {
+      req: (req) => ({ id: req.id, method: req.method, url: req.url?.split("?", 1)[0] }),
+      res: (res) => ({ statusCode: res.statusCode }),
     },
     // Redact sensitive headers and request body fields
     redact: {
@@ -160,16 +165,11 @@ export const createApp = (): Application => {
           return callback(null, true);
         }
 
-        // If not configured, behave as same-origin only (block all cross-origin)
-        if (allowedOrigins.length === 0) {
-          return callback(new Error("CORS: Origin not allowed"));
-        }
-
         if (allowedOrigins.includes(origin)) {
           return callback(null, true);
         }
 
-        return callback(new Error("CORS: Origin not allowed"));
+        return callback(new AppError(403, "CORS: Origin not allowed"));
       },
       credentials: true,
       methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
