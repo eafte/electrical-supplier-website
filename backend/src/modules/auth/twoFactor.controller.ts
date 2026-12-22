@@ -189,9 +189,9 @@ export class TwoFactorController {
    * POST /api/v1/auth/2fa/verify
    */
   verify = asyncHandler(async (req: Request, res: Response) => {
-    const { email, token, useBackupCode } = req.body;
+    const { email, token } = req.body;
 
-    if (!email || !token) {
+    if (!email || typeof token !== "string" || !token) {
       throw new AppError(400, "Email and token are required");
     }
 
@@ -201,41 +201,24 @@ export class TwoFactorController {
       throw new AppError(400, "Invalid request");
     }
 
-    let isValid = false;
+    // Verify credentials independently of the client-supplied method flag.
+    const secret = this.twoFactorService.decryptSecret(admin.twoFactorSecret);
+    let isValid = /^\d{6}$/.test(token) && this.twoFactorService.verifyToken(secret, token);
 
-    if (useBackupCode && admin.backupCodes) {
-      // Verify backup code
-      const backupIndex = this.twoFactorService.verifyBackupCode(
-        token,
-        admin.backupCodes,
-      );
-
-      if (backupIndex !== -1) {
-        isValid = true;
-
-        // Remove used backup code
-        const updatedCodes = this.twoFactorService.removeBackupCode(
-          admin.backupCodes,
-          backupIndex,
-        );
-        await this.authRepository.updateAdmin(admin.id, {
-          backupCodes: updatedCodes,
-        });
-
-        logger.security({
-          type: "auth",
-          action: "2fa_backup_code_used",
-          userId: admin.id,
-          details: {
-            email: admin.email,
-            remaining: JSON.parse(updatedCodes).length,
-          },
-        });
+    if (!isValid && admin.backupCodes) {
+      const index = this.twoFactorService.verifyBackupCode(token, admin.backupCodes);
+      if (index >= 0) {
+        const remaining = this.twoFactorService.removeBackupCode(admin.backupCodes, index);
+        isValid = await this.authRepository.consumeBackupCode(admin.id, admin.backupCodes, remaining);
+        if (isValid) {
+          logger.security({
+            type: "auth",
+            action: "2fa_backup_code_used",
+            userId: admin.id,
+            details: { email: admin.email, remaining: JSON.parse(remaining).length },
+          });
+        }
       }
-    } else {
-      // Verify TOTP token
-      const secret = this.twoFactorService.decryptSecret(admin.twoFactorSecret);
-      isValid = this.twoFactorService.verifyToken(secret, token);
     }
 
     if (!isValid) {
@@ -243,7 +226,7 @@ export class TwoFactorController {
         type: "auth",
         action: "2fa_verification_failed",
         userId: admin.id,
-        details: { email, useBackupCode },
+        details: { email },
       });
       throw new AppError(400, "Invalid token");
     }

@@ -326,7 +326,7 @@ export const createApp = (): Application => {
 
       next();
     },
-    express.static(env.UPLOAD_DIR),
+    express.static(env.UPLOAD_DIR, { dotfiles: "deny" }),
   );
 
   // Domain-safe robots.txt and sitemap.xml

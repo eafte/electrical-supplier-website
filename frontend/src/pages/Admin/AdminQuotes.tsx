@@ -386,8 +386,8 @@ const AdminQuotes: React.FC = () => {
             </select>
           </div>
 
-          <Button onClick={fetchQuotes} variant="outline" disabled={loading}>
-            {loading ? "Refreshing..." : "🔄 Refresh"}
+          <Button onClick={fetchQuotes} variant="outline">
+            🔄 Refresh
           </Button>
         </div>
 

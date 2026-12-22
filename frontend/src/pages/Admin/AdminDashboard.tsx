@@ -279,9 +279,8 @@ const AdminDashboard = () => {
             <Button
               variant="outline"
               onClick={fetchDashboardData}
-              disabled={loading}
             >
-              {loading ? "Refreshing..." : "🔄 Refresh Stats"}
+              🔄 Refresh Stats
             </Button>
           </div>
         </div>

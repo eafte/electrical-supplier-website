@@ -99,10 +99,26 @@ export class QuoteRepository {
       where.status = filters.status;
     }
 
+    const direction: "asc" | "desc" = order === "asc" ? "asc" : "desc";
+    const orderBy = (() => {
+      switch (sortBy) {
+        case "name": return { name: direction };
+        case "company": return { company: direction };
+        case "email": return { email: direction };
+        case "phone": return { phone: direction };
+        case "status": return { status: direction };
+        case "productName": return { productName: direction };
+        case "quantity": return { quantity: direction };
+        case "updatedAt": return { updatedAt: direction };
+        case "id": return { id: direction };
+        default: return { createdAt: direction };
+      }
+    })();
+
     const [quotes, total] = await Promise.all([
       prisma.quoteRequest.findMany({
         where,
-        orderBy: { [sortBy]: order },
+        orderBy,
         skip,
         take: limit,
       }),

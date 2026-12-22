@@ -40,6 +40,15 @@ export class AuthRepository {
     });
   }
 
+  // Only one concurrent verification can consume a given backup code.
+  async consumeBackupCode(id: string, previous: string, remaining: string): Promise<boolean> {
+    const result = await prisma.admin.updateMany({
+      where: { id, twoFactorEnabled: true, backupCodes: previous },
+      data: { backupCodes: remaining },
+    });
+    return result.count === 1;
+  }
+
   async updateAdmin(id: string, data: Partial<Admin>): Promise<Admin> {
     return prisma.admin.update({
       where: { id },
