@@ -58,7 +58,8 @@ describe('StorageService (local provider)', () => {
     try {
       const { storageService } = await importStorageServiceLocal(uploadDir);
 
-      const tmpIncoming = path.join(os.tmpdir(), `esw-incoming-${Date.now()}.txt`);
+      fs.mkdirSync(path.join(uploadDir, '.incoming'));
+      const tmpIncoming = path.join(uploadDir, '.incoming', 'incoming.txt');
       fs.writeFileSync(tmpIncoming, 'hello', 'utf8');
 
       const res = await storageService.upload(tmpIncoming, {
@@ -77,6 +78,40 @@ describe('StorageService (local provider)', () => {
       expect(fs.existsSync(tmpIncoming)).toBe(false);
     } finally {
       fs.rmSync(uploadDir, { recursive: true, force: true });
+    }
+  });
+
+  test('rejects unsafe sources, destination components and storage keys', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'esw-uploads-'));
+    try {
+      const { storageService } = await importStorageServiceLocal(dir);
+      const source = path.join(dir, '.incoming', 'incoming');
+      fs.mkdirSync(path.dirname(source));
+      fs.writeFileSync(source, 'data');
+      const options = { filename: 'ok.jpg', mimetype: 'image/jpeg', subfolder: 'images' };
+      await expect(storageService.upload(path.join(dir, 'incoming'), options))
+        .rejects.toThrow('Invalid file path');
+      for (const name of ['../outside', '..\\outside', 'a/b', 'C:drive', 'aux.txt', '%2f', '.', '']) {
+        await expect(storageService.upload(source, { ...options, filename: name }))
+          .rejects.toThrow('Invalid file path');
+        await expect(storageService.upload(source, { ...options, subfolder: name }))
+          .rejects.toThrow('Invalid file path');
+        await expect(storageService.exists('images/' + name)).rejects.toThrow('Invalid file path');
+      }
+      expect(fs.readFileSync(source, 'utf8')).toBe('data');
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test('rejects a linked storage directory', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'esw-uploads-'));
+    try {
+      const { storageService } = await importStorageServiceLocal(dir);
+      fs.symlinkSync(os.tmpdir(), path.join(dir, 'images'), 'junction');
+      await expect(storageService.exists('images/example.jpg')).rejects.toThrow('Invalid file path');
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
     }
   });
 

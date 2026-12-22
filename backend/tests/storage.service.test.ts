@@ -1,3 +1,4 @@
+import path from "path";
 import { afterEach, describe, expect, jest, test } from '@jest/globals';
 
 type StorageEnv = {
@@ -61,6 +62,7 @@ async function importStorageService(envOverrides: Partial<StorageEnv> = {}) {
 
   const fsMock = {
     createReadStream: jest.fn(() => ({ __stream: true })),
+    lstatSync: jest.fn(() => undefined),
     statSync: jest.fn(() => ({ size: 123 })),
     unlinkSync: jest.fn(() => undefined),
     existsSync: jest.fn(() => true),
@@ -136,7 +138,7 @@ describe('StorageService (S3/R2 mocked)', () => {
       S3_PUBLIC_BUCKET: true,
     });
 
-    const result = await storageService.upload('C:/tmp/file.bin', {
+    const result = await storageService.upload(path.resolve("uploads", ".incoming", "file.bin"), {
       filename: 'file.bin',
       mimetype: 'application/octet-stream',
       subfolder: 'docs',
@@ -149,7 +151,7 @@ describe('StorageService (S3/R2 mocked)', () => {
     expect(uploadArgs.params.ContentType).toBe('application/octet-stream');
     expect(uploadArgs.params.ACL).toBe('public-read');
 
-    expect(mocks.fsMock.unlinkSync).toHaveBeenCalledWith('C:/tmp/file.bin');
+    expect(mocks.fsMock.unlinkSync).toHaveBeenCalledWith(path.resolve("uploads", ".incoming", "file.bin"));
 
     expect(result).toEqual({
       key: 'docs/file.bin',
@@ -165,7 +167,7 @@ describe('StorageService (S3/R2 mocked)', () => {
       S3_PUBLIC_BUCKET: false,
     });
 
-    await storageService.upload('C:/tmp/file.bin', {
+    await storageService.upload(path.resolve("uploads", ".incoming", "file.bin"), {
       filename: 'file.bin',
       mimetype: 'application/octet-stream',
       subfolder: 'docs',
@@ -207,7 +209,8 @@ describe('StorageService (S3/R2 mocked)', () => {
 
     const fsMock = {
       createReadStream: jest.fn(() => ({ __stream: true })),
-      statSync: jest.fn(() => ({ size: 123 })),
+      lstatSync: jest.fn(() => undefined),
+    statSync: jest.fn(() => ({ size: 123 })),
       unlinkSync: jest.fn(() => undefined),
       existsSync: jest.fn(() => true),
     };
@@ -227,14 +230,14 @@ describe('StorageService (S3/R2 mocked)', () => {
     const { storageService } = await import('../src/utils/storage.service');
 
     await expect(
-      storageService.upload('C:/tmp/file.bin', {
+      storageService.upload(path.resolve("uploads", ".incoming", "file.bin"), {
         filename: 'file.bin',
         mimetype: 'application/octet-stream',
         subfolder: 'docs',
       })
     ).rejects.toThrow('upload failed');
 
-    expect(fsMock.unlinkSync).toHaveBeenCalledWith('C:/tmp/file.bin');
+    expect(fsMock.unlinkSync).toHaveBeenCalledWith(path.resolve("uploads", ".incoming", "file.bin"));
   });
 
   test('delete() sends DeleteObjectCommand with correct Bucket/Key', async () => {

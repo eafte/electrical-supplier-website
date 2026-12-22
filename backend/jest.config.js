@@ -1,5 +1,10 @@
 module.exports = {
   testEnvironment: 'node',
+  // Match Node's synchronous ESM resolution for file-type and its dependencies.
+  testEnvironmentOptions: { customExportConditions: ['node', 'node-addons', 'module-sync'] },
+  transformIgnorePatterns: [
+    '/node_modules/(?!(file-type|strtok3|token-types|@tokenizer/inflate|@borewit/text-codec|uint8array-extras)/)',
+  ],
   setupFiles: ['<rootDir>/tests/setupEnv.js'],
   coveragePathIgnorePatterns: ['/node_modules/', '/dist/', '/prisma/'],
   testMatch: ['**/tests/**/*.test.{js,ts}'],
@@ -9,6 +14,7 @@ module.exports = {
   coverageDirectory: 'coverage',
   coverageReporters: ['text', 'lcov', 'html', 'json-summary'],
   transform: {
+    '^.+\\.js$': ['ts-jest', { tsconfig: { allowJs: true, module: 'CommonJS', target: 'ES2022', isolatedModules: true } }],
     '^.+\\.(ts|tsx)$': ['ts-jest', { tsconfig: 'tsconfig.jest.json' }],
   },
   moduleFileExtensions: ['ts', 'tsx', 'js', 'json'],

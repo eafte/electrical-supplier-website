@@ -1,8 +1,9 @@
+import path from "path";
 import { afterEach, describe, expect, jest, test } from "@jest/globals";
 import type { NextFunction, Request, Response } from "express";
 import { Readable } from "stream";
 
-type DetectedFileType = { mime: string } | undefined;
+type DetectedFileType = { mime: string; ext?: string } | undefined;
 type ScanResult = { clean: boolean; threats: string[]; provider: string };
 type UploadOptions = {
   filename: string;
@@ -31,11 +32,11 @@ async function importUploadController() {
 
   jest.doMock("file-type", () => ({
     __esModule: true,
-    default: { fromFile },
+    fileTypeFromFile: fromFile,
   }));
   jest.doMock("fs", () => ({
     __esModule: true,
-    default: { existsSync, mkdirSync, unlinkSync },
+    default: { lstatSync: jest.fn(() => undefined), existsSync, mkdirSync, unlinkSync },
   }));
   jest.doMock("../src/config/env", () => ({
     env: {
@@ -62,9 +63,9 @@ async function importUploadController() {
   };
 }
 
-function fakeFile(path: string, originalname: string) {
+function fakeFile(originalname: string) {
   return {
-    path,
+    path: path.resolve("uploads", ".incoming", `stored-${originalname}`),
     originalname,
     filename: `stored-${originalname}`,
     mimetype: "image/jpeg",
@@ -84,6 +85,12 @@ function fakeResponse() {
 function fakeNext() {
   return jest.fn() as NextFunction;
 }
+
+test("detects a PDF with the installed file-type module", async () => {
+  const { fileTypeFromBuffer } = jest.requireActual<typeof import("file-type")>("file-type");
+  const result = await fileTypeFromBuffer(Buffer.from("%PDF-1.4\n%%EOF"));
+  expect(result?.mime).toBe("application/pdf");
+});
 
 describe("UploadController", () => {
   afterEach(() => {
@@ -108,7 +115,7 @@ describe("UploadController", () => {
 
   test("uploadImage removes a file when its type cannot be verified", async () => {
     const { controller, AppError, mocks } = await importUploadController();
-    const file = fakeFile("/tmp/unknown", "unknown");
+    const file = fakeFile("unknown");
     mocks.fromFile.mockResolvedValueOnce(undefined);
     const next = fakeNext();
 
@@ -125,7 +132,7 @@ describe("UploadController", () => {
 
   test("uploadImage removes a file with a disallowed detected type", async () => {
     const { controller, AppError, mocks } = await importUploadController();
-    const file = fakeFile("/tmp/text", "text");
+    const file = fakeFile("text");
     mocks.fromFile.mockResolvedValueOnce({ mime: "text/plain" });
     const next = fakeNext();
 
@@ -145,14 +152,14 @@ describe("UploadController", () => {
 
   test("uploadImage stores a valid file after a clean scan", async () => {
     const { controller, mocks } = await importUploadController();
-    const file = fakeFile("/tmp/photo", "photo.jpg");
+    const file = fakeFile("photo.jpg");
     const result = {
       key: "images/photo.jpg",
       mimetype: "image/jpeg",
       size: 10,
       url: "https://example.test/images/photo.jpg",
     };
-    mocks.fromFile.mockResolvedValueOnce({ mime: "image/jpeg" });
+    mocks.fromFile.mockResolvedValueOnce({ mime: "image/jpeg", ext: "jpg" });
     mocks.scanFile.mockResolvedValueOnce({
       clean: true,
       threats: [],
@@ -164,7 +171,7 @@ describe("UploadController", () => {
     await controller.uploadImage({ file } as Request, res, fakeNext());
 
     expect(mocks.upload).toHaveBeenCalledWith(file.path, {
-      filename: file.filename,
+      filename: file.filename + ".jpg",
       mimetype: "image/jpeg",
       subfolder: "images",
     });
@@ -183,8 +190,8 @@ describe("UploadController", () => {
 
   test("uploadImage removes an infected file without storing it", async () => {
     const { controller, AppError, mocks } = await importUploadController();
-    const file = fakeFile("/tmp/infected", "infected.jpg");
-    mocks.fromFile.mockResolvedValueOnce({ mime: "image/jpeg" });
+    const file = fakeFile("infected.jpg");
+    mocks.fromFile.mockResolvedValueOnce({ mime: "image/jpeg", ext: "jpg" });
     mocks.scanFile.mockResolvedValueOnce({
       clean: false,
       threats: ["test-threat"],
@@ -226,8 +233,8 @@ describe("UploadController", () => {
 
   test("uploadMultiple returns successful results for valid files", async () => {
     const { controller, mocks } = await importUploadController();
-    const files = [fakeFile("/tmp/one", "one.jpg"), fakeFile("/tmp/two", "two.jpg")];
-    mocks.fromFile.mockResolvedValue({ mime: "image/png" });
+    const files = [fakeFile("one.jpg"), fakeFile("two.jpg")];
+    mocks.fromFile.mockResolvedValue({ mime: "image/png", ext: "png" });
     mocks.scanFile.mockResolvedValue({
       clean: true,
       threats: [],
@@ -260,7 +267,7 @@ describe("UploadController", () => {
 
   test("uploadMultiple removes every file when one has a disallowed type", async () => {
     const { controller, AppError, mocks } = await importUploadController();
-    const files = [fakeFile("/tmp/disallowed", "text.txt"), fakeFile("/tmp/other", "other.jpg")];
+    const files = [fakeFile("text.txt"), fakeFile("other.jpg")];
     mocks.fromFile.mockResolvedValueOnce({ mime: "text/plain" });
     const next = fakeNext();
 

@@ -4,6 +4,7 @@ import {
   HeadObjectCommand,
 } from "@aws-sdk/client-s3";
 import { Upload } from "@aws-sdk/lib-storage";
+import { safeName, stagedPath, storedPath } from "./upload-path";
 import fs from "fs";
 import path from "path";
 import { env } from "../config/env";
@@ -78,11 +79,16 @@ class StorageService {
   ): Promise<UploadResult> {
     const { filename, mimetype, subfolder = "general" } = options;
 
+    safeName(filename);
+    safeName(subfolder);
+    const source = stagedPath(path.basename(filePath));
+    if (source !== filePath) throw new AppError(403, "Invalid file path");
+
     if (this.provider === "local") {
-      return this.uploadLocal(filePath, filename, mimetype, subfolder);
+      return this.uploadLocal(source, filename, mimetype, subfolder);
     }
 
-    return this.uploadS3(filePath, filename, mimetype, subfolder);
+    return this.uploadS3(source, filename, mimetype, subfolder);
   }
 
   /**
@@ -136,15 +142,9 @@ class StorageService {
     mimetype: string,
     subfolder: string,
   ): Promise<UploadResult> {
-    const uploadDir = path.resolve(env.UPLOAD_DIR);
-    const destDir = path.join(uploadDir, subfolder);
-
-    if (!fs.existsSync(destDir)) {
-      fs.mkdirSync(destDir, { recursive: true });
-    }
-
-    const destPath = path.join(destDir, filename);
     const key = `${subfolder}/${filename}`;
+    const destPath = storedPath(key);
+    fs.mkdirSync(path.dirname(destPath), { recursive: true });
 
     // Move file to final destination
     fs.renameSync(filePath, destPath);
@@ -165,7 +165,7 @@ class StorageService {
   }
 
   private async deleteLocal(key: string): Promise<void> {
-    const filePath = this.resolveLocalPath(key);
+    const filePath = storedPath(key);
 
     if (fs.existsSync(filePath)) {
       fs.unlinkSync(filePath);
@@ -174,22 +174,8 @@ class StorageService {
   }
 
   private existsLocal(key: string): boolean {
-    const filePath = this.resolveLocalPath(key);
+    const filePath = storedPath(key);
     return fs.existsSync(filePath);
-  }
-
-  private resolveLocalPath(key: string): string {
-    const resolvedUploadDir = path.resolve(env.UPLOAD_DIR);
-    const resolvedPath = path.resolve(resolvedUploadDir, key);
-    const isWithinUploadDir =
-      resolvedPath === resolvedUploadDir ||
-      resolvedPath.startsWith(resolvedUploadDir + path.sep);
-
-    if (key.includes("\\") || !isWithinUploadDir) {
-      throw new AppError(403, "Invalid file path - path traversal detected");
-    }
-
-    return resolvedPath;
   }
 
   // ========== S3/R2 Storage Methods ==========

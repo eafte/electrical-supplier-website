@@ -19,7 +19,6 @@ async function checkAdmin() {
     console.log('  Name:', admin.name);
     console.log('  Role:', admin.role);
     console.log('  Active:', admin.isActive);
-    console.log('  Password hash:', admin.password.substring(0, 20) + '...');
 
     const testPassword =
       process.env.CHECK_PASSWORD ||
