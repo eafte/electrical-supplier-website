@@ -32,5 +32,10 @@
     "@lhci/cli": "^0.16.1",
     "@playwright/test": "^1.57.0",
     "concurrently": "^8.2.2"
+  },
+  "overrides": {
+    "@lhci/cli": {
+      "open@8": "file:../../../scripts/lhci-open"
+    }
   }
 }

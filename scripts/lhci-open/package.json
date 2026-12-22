@@ -1,0 +1,9 @@
+{
+  "name": "lhci-open-adapter",
+  "version": "1.0.0",
+  "private": true,
+  "main": "index.cjs",
+  "dependencies": {
+    "open-modern": "npm:open@11.0.4"
+  }
+}
