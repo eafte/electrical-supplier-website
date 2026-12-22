@@ -71,6 +71,14 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Install locked dependencies without lifecycle scripts
+        run: |
+          for project in . backend frontend; do
+            (cd "$project" && npm ci --include=dev --ignore-scripts --no-audit --no-fund)
+          done
       - uses: snyk/actions/setup@11b673cfb4b0dc0d860a1323caa199d54950dcce
         with:
           snyk-version: 'v1.1310.0'
@@ -79,8 +87,9 @@ jobs:
           SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
         run: |
           status=0
-          for manifest in package.json backend/package.json frontend/package.json; do
-            snyk test --file="$manifest" --package-manager=npm --dev --severity-threshold=high || status=1
+          for project in . backend frontend; do
+            echo "Checking $project/package.json"
+            (cd "$project" && snyk test --file=package.json --package-manager=npm --dev --severity-threshold=high) || status=1
           done
           exit "$status"
 
