@@ -1,7 +1,6 @@
 import express, { Application, Request, Response, NextFunction } from "express";
 import cors from "cors";
 import helmet from "helmet";
-import cookieParser from "cookie-parser";
 import path from "path";
 import { randomUUID } from "crypto";
 import pinoHttp from "pino-http";
@@ -183,9 +182,6 @@ export const createApp = (): Application => {
       exposedHeaders: ["x-csrf-token"],
     }),
   );
-
-  // Cookie parser (must come before routes that use cookies)
-  app.use(cookieParser(env.COOKIE_SECRET));
 
   // Body parsing middleware with strict size limits to prevent DoS
   // 10kb limit for JSON/form data (sufficient for API requests)

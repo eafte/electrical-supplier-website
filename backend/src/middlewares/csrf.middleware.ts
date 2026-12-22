@@ -14,6 +14,14 @@ const CSRF_COOKIE_NAME = "csrf-token";
 const CSRF_HEADER_NAME = "x-csrf-token";
 const CSRF_BODY_FIELD = "csrfToken";
 
+function verifyCsrfTokens(cookie: unknown, submitted: unknown): boolean {
+  return (
+    isCsrfToken(cookie) &&
+    isCsrfToken(submitted) &&
+    crypto.timingSafeEqual(Buffer.from(cookie), Buffer.from(submitted))
+  );
+}
+
 function isCsrfToken(value: unknown): value is string {
   return (
     typeof value === "string" &&
@@ -100,14 +108,7 @@ export function validateCsrfToken(
     return ApiResponse.forbidden(res, "CSRF token missing in request");
   }
 
-  // Validate tokens match (constant-time comparison to prevent timing attacks)
-  // Only compare tokens in the fixed-width hex format emitted by generateCsrfToken.
-  const isValid =
-    isCsrfToken(cookieToken) &&
-    isCsrfToken(requestToken) &&
-    crypto.timingSafeEqual(Buffer.from(cookieToken), Buffer.from(requestToken));
-
-  if (!isValid) {
+  if (!verifyCsrfTokens(cookieToken, requestToken)) {
     logger.security({
       type: "csrf",
       action: "token_mismatch",
