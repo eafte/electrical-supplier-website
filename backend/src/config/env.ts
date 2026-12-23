@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import dotenv from "dotenv";
 import fs from "fs";
 import path from "path";
@@ -67,6 +68,7 @@ interface EnvConfig {
   JWT_REFRESH_SECRET: string;
   JWT_REFRESH_EXPIRES_IN: string;
   COOKIE_SECRET: string;
+  TWO_FACTOR_ENCRYPTION_KEY: string;
   CORS_ORIGIN: string;
   REDIS_URL?: string;
   CAPTCHA_SITE_KEY?: string;
@@ -209,6 +211,9 @@ export const env: EnvConfig = {
     "cookie-secret-key-change-in-production",
     32,
   ),
+  TWO_FACTOR_ENCRYPTION_KEY: process.env.NODE_ENV === "test"
+    ? randomBytes(32).toString("base64")
+    : process.env.TWO_FACTOR_ENCRYPTION_KEY || "",
   CORS_ORIGIN: getEnvVar("CORS_ORIGIN", "http://localhost:5173"),
   REDIS_URL: getEnvVar("REDIS_URL", ""),
   CAPTCHA_SITE_KEY: getEnvVar("CAPTCHA_SITE_KEY", ""),
@@ -295,6 +300,16 @@ export const env: EnvConfig = {
 
 // CORS safety validation
 // We allow comma-separated origins via CORS_ORIGIN (e.g. "http://localhost:5173,http://localhost:4173").
+// A test key lasts only for the isolated test process. Never derive it from JWT signing material.
+if (env.NODE_ENV === "production" || env.TWO_FACTOR_ENCRYPTION_KEY) {
+  const key = env.TWO_FACTOR_ENCRYPTION_KEY;
+  const bytes = Buffer.from(key, "base64");
+  if (bytes.length !== 32 || bytes.toString("base64") !== key ||
+      [env.JWT_SECRET, env.JWT_REFRESH_SECRET, env.COOKIE_SECRET].includes(key)) {
+    throw new AppError(500, "TWO_FACTOR_ENCRYPTION_KEY must be a separate 32-byte base64 key");
+  }
+}
+
 // Never allow wildcard in production when credentials are enabled.
 if (env.NODE_ENV === "production") {
   const raw = env.CORS_ORIGIN || "";

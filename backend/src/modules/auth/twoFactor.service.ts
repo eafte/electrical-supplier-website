@@ -127,40 +127,25 @@ export class TwoFactorService {
    * @returns Encrypted secret
    */
   encryptSecret(secret: string): string {
-    // Simple encryption using AES-256-CBC
-    const algorithm = "aes-256-cbc";
-    const key = crypto.scryptSync(env.JWT_SECRET, "salt", 32);
-    const iv = crypto.randomBytes(16);
-
-    const cipher = crypto.createCipheriv(algorithm, key, iv);
-    let encrypted = cipher.update(secret, "utf8", "hex");
-    encrypted += cipher.final("hex");
-
-    // Return IV + encrypted data
-    return iv.toString("hex") + ":" + encrypted;
+    const key = Buffer.from(env.TWO_FACTOR_ENCRYPTION_KEY, "base64");
+    if (key.length !== 32) throw new AppError(500, "Missing TWO_FACTOR_ENCRYPTION_KEY");
+    const iv = crypto.randomBytes(12);
+    const cipher = crypto.createCipheriv("aes-256-gcm", key, iv);
+    const data = Buffer.concat([cipher.update(secret, "utf8"), cipher.final()]);
+    return ["v2", iv.toString("hex"), data.toString("hex"), cipher.getAuthTag().toString("hex")].join(":");
   }
 
-  /**
-   * Decrypt TOTP secret from database
-   * @param encryptedSecret - Encrypted secret with IV
-   * @returns Decrypted plain text secret
-   */
   decryptSecret(encryptedSecret: string): string {
     try {
-      const algorithm = "aes-256-cbc";
-      const key = crypto.scryptSync(env.JWT_SECRET, "salt", 32);
-
-      const parts = encryptedSecret.split(":");
-      const iv = Buffer.from(parts[0], "hex");
-      const encrypted = parts[1];
-
-      const decipher = crypto.createDecipheriv(algorithm, key, iv);
-      let decrypted = decipher.update(encrypted, "hex", "utf8");
-      decrypted += decipher.final("utf8");
-
-      return decrypted;
-    } catch (error) {
-      logger.error("Failed to decrypt 2FA secret:", error);
+      if (!/^v2:[a-f0-9]{24}:(?:[a-f0-9]{2})+:[a-f0-9]{32}$/.test(encryptedSecret)) {
+        throw new Error("Invalid or unmigrated 2FA record");
+      }
+      const [, iv, data, tag] = encryptedSecret.split(":");
+      const key = Buffer.from(env.TWO_FACTOR_ENCRYPTION_KEY, "base64");
+      const decipher = crypto.createDecipheriv("aes-256-gcm", key, Buffer.from(iv, "hex"));
+      decipher.setAuthTag(Buffer.from(tag, "hex"));
+      return Buffer.concat([decipher.update(Buffer.from(data, "hex")), decipher.final()]).toString("utf8");
+    } catch {
       throw new AppError(500, "Failed to decrypt 2FA secret - check encryption configuration");
     }
   }
