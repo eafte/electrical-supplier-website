@@ -151,6 +151,8 @@ model QuoteRequest {
   quantity       String?
   projectDetails String?
   status         String   @default("new")
+  // Existing rows may predate the UTC day field. New quotes always supply it.
+  createdDay     String?
   notes          String?
   ipAddress      String?
   userAgent      String?
@@ -160,6 +162,7 @@ model QuoteRequest {
   @@index([status])
   @@index([createdAt])
   @@index([email])
+  @@unique([email, phone, createdDay], name: "unique_quote_per_day")
   @@map("quote_requests")
 }
 

@@ -173,7 +173,7 @@ curl http://localhost:5000/api/v1/categories
 ```bash
 curl -X POST http://localhost:5000/api/v1/products \
   -H "Content-Type: application/json" \
-  -H "Authorization: Bearer YOUR_JWT_TOKEN" \
+  -H "Authorization: Bearer $ACCESS_TOKEN" \
   -d '{
     "name": "Test Product",
     "slug": "test-product",

@@ -7,7 +7,7 @@ set -e
 
 if [ "${RUN_DB_PUSH_ON_START:-true}" = "true" ]; then
   echo "[entrypoint] Ensuring database schema is applied (prisma db push)..."
-  npx prisma db push --schema prisma/schema.postgres.prisma
+  ./node_modules/.bin/prisma db push --schema prisma/schema.postgres.prisma
 else
   echo "[entrypoint] RUN_DB_PUSH_ON_START=false; skipping prisma db push"
 fi

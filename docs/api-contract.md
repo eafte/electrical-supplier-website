@@ -41,7 +41,7 @@ Admin login
 {
   "success": true,
   "data": {
-    "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
+    "token": "<access-token>",
     "admin": {
       "id": "uuid",
       "email": "admin@example.com",

@@ -1,0 +1,41 @@
+import { describe, expect, jest, test } from "@jest/globals";
+import jwt from "jsonwebtoken";
+import { env } from "../src/config/env";
+import { AuthService } from "../src/modules/auth/service";
+import { AuthRepository } from "../src/modules/auth/repository";
+import { RefreshTokenRepository } from "../src/modules/auth/refreshToken.repository";
+
+afterEach(() => jest.restoreAllMocks());
+
+describe("Session policy", () => {
+  const service = new AuthService();
+
+  test("accepts current HS256 access tokens and rejects expired ones", async () => {
+    const sign = (expiresIn: number) => jwt.sign({ id: "fixture" }, env.JWT_SECRET, { expiresIn });
+    await expect(service.verifyToken(sign(300))).resolves.toMatchObject({ id: "fixture" });
+    await expect(service.verifyToken(sign(-60))).rejects.toMatchObject({ statusCode: 401 });
+  });
+
+  test.each(["expired", "revoked", "inactive"])("does not renew a session marked %s", async reason => {
+    const record = {
+      id: "session",
+      adminId: "fixture",
+      admin: { isActive: reason !== "inactive" },
+      expiresAt: new Date(Date.now() + (reason === "expired" ? -60000 : 60000)),
+      isRevoked: reason === "revoked",
+    };
+    type Session = Awaited<ReturnType<RefreshTokenRepository["findByToken"]>>;
+    jest.spyOn(RefreshTokenRepository.prototype, "findByToken").mockResolvedValue(record as Session);
+    const create = jest.spyOn(RefreshTokenRepository.prototype, "create").mockRejectedValue(new Error("Unexpected write"));
+    await expect(service.refreshAccessToken("fixture")).rejects.toMatchObject({ statusCode: 401 });
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  test("password verification rejects an incorrect password and accepts a matching hash", async () => {
+    const repository = new AuthRepository();
+    const { hash } = await import("bcryptjs");
+    const digest = await hash("fixture-password", 4);
+    await expect(repository.verifyPassword("other-password", digest)).resolves.toBe(false);
+    await expect(repository.verifyPassword("fixture-password", digest)).resolves.toBe(true);
+  });
+});

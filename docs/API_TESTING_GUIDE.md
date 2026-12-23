@@ -101,7 +101,7 @@ Content-Type: application/json
       "role": "admin",
       "twoFactorEnabled": false
     },
-    "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+    "token": "<access-token>"
   }
 }
 ```
@@ -311,7 +311,7 @@ Content-Type: application/json
       "role": "admin",
       "twoFactorEnabled": true
     },
-    "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+    "token": "<access-token>"
   }
 }
 ```
@@ -342,7 +342,7 @@ Content-Type: application/json
 
 {
   "email": "<ADMIN_EMAIL>",
-  "token": "A1B2-C3D4-E5F6",
+  "token": "<backup-code>",
   "useBackupCode": true
 }
 ```

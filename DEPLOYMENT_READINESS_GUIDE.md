@@ -166,7 +166,7 @@ wrangler r2 object put electrical-supplier/uploads --file=./backend/uploads/* --
 ```bash
 # Upload test file via API
 curl -X POST http://localhost:5000/api/v1/products \
-  -H "Authorization: Bearer YOUR_TOKEN" \
+  -H "Authorization: Bearer $ACCESS_TOKEN" \
   -F "image=@test.jpg"
 
 # Check:

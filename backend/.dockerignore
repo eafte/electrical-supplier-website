@@ -18,7 +18,9 @@ tests
 *.spec.ts
 *.spec.js
 uploads
-dev.db
-dev.db-journal
+**/*.db
+**/*.db-*
+**/*.sqlite
+**/*.sqlite-*
 .DS_Store
 Thumbs.db

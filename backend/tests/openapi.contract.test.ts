@@ -325,6 +325,23 @@ describe("OpenAPI contract (live)", () => {
     });
   });
 
+  test("rotation invalidates the old refresh cookie and logout invalidates its replacement", async () => {
+    const { csrf, cookieHeader } = await loginAndGetSession();
+    const refresh = (cookie: string) =>
+      api.post("/api/v1/auth/refresh", {}, { headers: { Cookie: cookie, "x-csrf-token": csrf } });
+    const rotated = await refresh(cookieHeader);
+    expect(rotated.status).toBe(200);
+    const nextCookie = buildCookieHeader(rotated.headers["set-cookie"]);
+    expect(nextCookie).toContain("refreshToken=");
+    expect((await refresh(cookieHeader)).status).toBe(401);
+    const session = omitCookie(cookieHeader, "refreshToken") + "; " + nextCookie;
+    const logout = await api.post("/api/v1/auth/logout", {}, {
+      headers: { Cookie: session, "x-csrf-token": csrf },
+    });
+    expect(logout.status).toBe(200);
+    expect((await refresh(session)).status).toBe(401);
+  });
+
   test("POST /api/v1/auth/refresh matches OpenAPI (CSRF + cookies)", async () => {
     const { csrf, cookieHeader } = await loginAndGetSession();
 

@@ -1,0 +1,66 @@
+name: Supply chain checks
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+  schedule:
+    - cron: '30 6 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  workflows:
+    name: Workflow syntax and security
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - run: bash scripts/install-ci-tools.sh actionlint zizmor
+      - run: actionlint
+      - if: ${{ !cancelled() }}
+        run: zizmor --offline --format github .github
+
+  dockerfiles:
+    name: Trivy Dockerfile configuration
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - run: bash scripts/install-ci-tools.sh trivy
+      - run: trivy config --misconfig-scanners dockerfile --severity HIGH,CRITICAL --exit-code 1 .
+
+  images:
+    name: Image and SBOM (${{ matrix.project }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        project: [backend, frontend]
+    env:
+      PROJECT: ${{ matrix.project }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - run: bash scripts/install-ci-tools.sh trivy syft
+      - name: Build production image on the runner
+        run: docker build --target production -t "esw-check:$PROJECT" "$PROJECT"
+      - name: Generate SPDX inventory
+        run: syft "docker:esw-check:$PROJECT" -o spdx-json=sbom.spdx.json
+      - name: Check installed packages for fixable high and critical advisories
+        run: trivy image --image-src docker --scanners vuln --ignore-unfixed --severity HIGH,CRITICAL --exit-code 1 --format json --output trivy.json "esw-check:$PROJECT"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: image-reports-${{ matrix.project }}
+          path: |
+            sbom.spdx.json
+            trivy.json
+          if-no-files-found: error
+          retention-days: 14

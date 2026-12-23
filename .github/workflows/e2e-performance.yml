@@ -6,6 +6,9 @@ on:
   pull_request:
     branches: [ main, develop ]
 
+permissions:
+  contents: read
+
 jobs:
   e2e-tests:
     name: E2E Tests (Playwright)
@@ -23,19 +26,21 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
 
       - name: Setup Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '20'
           cache: 'npm'
 
       - name: Install dependencies
         run: |
-          npm ci || npm install
-          cd backend && npm ci || npm install
-          cd ../frontend && npm ci || npm install
+          npm ci
+          npm --prefix backend ci
+          npm --prefix frontend ci
 
       - name: Setup database
         working-directory: ./backend
@@ -61,7 +66,7 @@ jobs:
 
       - name: Upload test results
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: playwright-report
           path: playwright-report/
@@ -69,7 +74,7 @@ jobs:
 
       - name: Upload test traces
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: playwright-traces
           path: test-results/
@@ -91,19 +96,21 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
 
       - name: Setup Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '20'
           cache: 'npm'
 
       - name: Install dependencies
         run: |
-          npm ci --include=dev || npm install --include=dev
-          cd backend && npm ci --include=dev || npm install --include=dev
-          cd ../frontend && npm ci --include=dev || npm install --include=dev
+          npm ci --include=dev
+          npm --prefix backend ci --include=dev
+          npm --prefix frontend ci --include=dev
 
       - name: Setup database
         working-directory: ./backend
@@ -137,10 +144,12 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
 
       - name: Setup Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '20'
           cache: 'npm'
@@ -179,23 +188,23 @@ jobs:
           exit 1
 
       - name: Setup k6
-        uses: grafana/setup-k6-action@v1
+        uses: grafana/setup-k6-action@c47136d33d365efbeb9ae7266908b5dcf98cdece # v1
 
       - name: Run k6 smoke (health)
-        uses: grafana/run-k6-action@v1
+        uses: grafana/run-k6-action@54385d2a25c222a08b4a3aec6b653b8fb370a1ed # v1
         with:
           path: load-tests/01-health-smoke.js
           flags: --summary-export=k6-health-summary.json
 
       - name: Run k6 smoke (public browse)
-        uses: grafana/run-k6-action@v1
+        uses: grafana/run-k6-action@54385d2a25c222a08b4a3aec6b653b8fb370a1ed # v1
         with:
           path: load-tests/02-public-browse-smoke.js
           flags: --summary-export=k6-browse-summary.json
 
       - name: Upload k6 summaries
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: k6-summaries
           path: |
