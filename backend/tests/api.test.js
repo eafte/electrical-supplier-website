@@ -327,6 +327,16 @@ describe('Electrical Supplier API Tests', () => {
       expect(response.data.data.verified).toBe(true);
     });
 
+    test('rejects reuse of a consumed backup code', async () => {
+      const response = await api.post(`${API_PREFIX}/auth/2fa/verify`, {
+        email: adminCreds.email,
+        token: state.backupCodes[0],
+        useBackupCode: true,
+      });
+      expect(response.status).toBe(400);
+      expect(response.data.success).toBe(false);
+    });
+
     test('should disable 2FA (cleanup)', async () => {
       const token = generateTOTP(state.totpSecret);
       const response = await api.post(`${API_PREFIX}/auth/2fa/disable`, { token });

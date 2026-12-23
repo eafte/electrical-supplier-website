@@ -166,7 +166,7 @@ R2_PUBLIC_URL=https://pub-xxxxxxxxxxxx.r2.dev
 # 6. Test upload
 # Use Postman or curl to upload test image
 curl -X POST http://localhost:5000/api/v1/uploads \
-  -H "Authorization: Bearer YOUR_TOKEN" \
+  -H "Authorization: Bearer $ACCESS_TOKEN" \
   -F "file=@test.jpg"
 
 # 7. Verify URL starts with https://pub-xxxx.r2.dev/

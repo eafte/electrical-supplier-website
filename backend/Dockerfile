@@ -1,5 +1,7 @@
 # Build stage
-FROM node:20-alpine AS builder
+FROM node:22-alpine AS builder
+
+RUN apk add --no-cache openssl
 
 WORKDIR /app
 
@@ -8,25 +10,27 @@ COPY package*.json ./
 COPY prisma ./prisma/
 
 # Install dependencies
-RUN npm ci --only=production && \
+RUN npm ci --include=dev && \
     npm cache clean --force
 
 # Generate Prisma Client
-RUN npx prisma generate --schema prisma/schema.postgres.prisma
+RUN npx --no-install prisma generate --schema prisma/schema.postgres.prisma
 
 # Copy source code
 COPY . .
 
 # Build TypeScript
-RUN npm run build
+RUN npm run build && npm prune --omit=dev --ignore-scripts
 
 # Production stage
-FROM node:20-alpine AS production
+FROM alpine:3.25 AS production
 
 WORKDIR /app
 
 # Install dumb-init for proper signal handling
-RUN apk add --no-cache dumb-init
+RUN apk upgrade --no-cache && apk add --no-cache dumb-init openssl libstdc++
+# Runtime uses node and the local Prisma binary, not npm or npx.
+COPY --from=builder /usr/local/bin/node /usr/local/bin/node
 
 # Create non-root user
 RUN addgroup -g 1001 -S nodejs && \

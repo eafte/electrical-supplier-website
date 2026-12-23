@@ -9,69 +9,35 @@ on:
     # Run security checks weekly on Monday at 9 AM UTC
     - cron: '0 9 * * 1'
 
+permissions:
+  contents: read
+
 jobs:
-  dependency-audit:
-    name: Dependency Vulnerability Audit
-    runs-on: ubuntu-latest
-
-    strategy:
-      matrix:
-        directory: ['backend', 'frontend']
-
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: '18'
-          cache: 'npm'
-          cache-dependency-path: ${{ matrix.directory }}/package-lock.json
-
-      - name: Install dependencies
-        working-directory: ./${{ matrix.directory }}
-        run: npm ci
-
-      - name: Run npm audit
-        working-directory: ./${{ matrix.directory }}
-        run: npm audit --audit-level=moderate
-        continue-on-error: true
-
-      - name: Run npm audit (produce JSON report)
-        working-directory: ./${{ matrix.directory }}
-        run: npm audit --json > audit-report.json || true
-
-      - name: Upload audit report
-        uses: actions/upload-artifact@v4
-        with:
-          name: npm-audit-${{ matrix.directory }}
-          path: ${{ matrix.directory }}/audit-report.json
-          retention-days: 30
-
   build-security-test:
     name: Build & TypeScript Security Check
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
-          node-version: '18'
+          node-version: '22'
 
       - name: Install root dependencies
-        run: npm ci || npm install
+        run: npm ci
 
       - name: Install backend dependencies
         working-directory: ./backend
-        run: npm ci || npm install
+        run: npm ci
 
       - name: Install frontend dependencies
         working-directory: ./frontend
-        run: npm ci || npm install
+        run: npm ci
 
       - name: Lint backend
         working-directory: ./backend
@@ -95,35 +61,21 @@ jobs:
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
+          persist-credentials: false
           fetch-depth: 0  # Fetch all history for secret scanning
 
-      - name: Run Gitleaks
-        uses: gitleaks/gitleaks-action@v2
-        continue-on-error: true
+      - run: bash scripts/install-ci-tools.sh gitleaks
+      - name: Check tracked files for secrets
+        run: gitleaks dir --redact --no-banner .
+      - name: Check all commits introduced by a push or PR
+        if: github.event_name != 'schedule'
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GITLEAKS_ENABLE_SUMMARY: true
-
-  security-summary:
-    name: Security Check Summary
-    runs-on: ubuntu-latest
-    needs: [dependency-audit, build-security-test, secret-scan]
-    if: always()
-
-    steps:
-      - name: Check job results
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |
-          echo "Dependency Audit: ${{ needs.dependency-audit.result }}"
-          echo "Build & Security Test: ${{ needs.build-security-test.result }}"
-          echo "Secret Scan: ${{ needs.secret-scan.result }}"
-
-          if [ "${{ needs.dependency-audit.result }}" == "failure" ] || \
-             [ "${{ needs.build-security-test.result }}" == "failure" ] || \
-             [ "${{ needs.secret-scan.result }}" == "failure" ]; then
-            echo "⚠️ Some security checks failed. Please review the logs."
-            exit 1
+          if [[ "$BASE" =~ ^[0-9a-f]{40}$ && "$BASE" != 0000000000000000000000000000000000000000 ]]; then
+            gitleaks git --redact --no-banner --log-opts="$BASE..HEAD" .
           else
-            echo "✅ All security checks passed!"
+            gitleaks git --redact --no-banner --log-opts="-1 HEAD" .
           fi

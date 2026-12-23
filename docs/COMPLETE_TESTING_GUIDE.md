@@ -366,7 +366,7 @@ It **does not** issue a JWT. JWT issuance happens via `POST /api/v1/auth/verify-
 ```powershell
 $body = @{
   email = "<ADMIN_EMAIL>"
-  token = "A1B2-C3D4-E5F6"  # Use one of your backup codes
+  token = "<backup-code>"  # Use one of your backup codes
   useBackupCode = $true
 } | ConvertTo-Json
 

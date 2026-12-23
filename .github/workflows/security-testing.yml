@@ -16,64 +16,10 @@ on:
   # Allow manual trigger
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
-  owasp-zap-baseline:
-    name: OWASP ZAP Baseline Scan
-    runs-on: ubuntu-latest
-    if: false  # Disabled - no automated target scanning configured
-
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v3
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v3
-        with:
-          node-version: '18'
-          cache: 'npm'
-          cache-dependency-path: |
-            backend/package-lock.json
-            frontend/package-lock.json
-
-      - name: Install dependencies
-        run: |
-          cd backend && npm ci
-          cd ../frontend && npm ci
-
-      - name: Setup database
-        run: |
-          cd backend
-          npx prisma generate
-          npx prisma migrate deploy
-
-      - name: Start application
-        run: |
-          cd backend
-          npm run build
-          nohup npm start &
-          sleep 10
-          curl --retry 10 --retry-delay 3 --retry-connrefused http://localhost:5000/health
-
-      - name: OWASP ZAP Baseline Scan
-        uses: zaproxy/action-baseline@v0.10.0
-        with:
-          target: 'http://localhost:5000'
-          rules_file_name: '.zap/rules.tsv'
-          # NOTE: This job is disabled. If you enable it, you can optionally add an Authorization header
-          # via ZAP replacer config (e.g., Bearer token). Keep secrets out of this workflow file.
-          cmd_options: '-a -j -m 5 -T 120'
-          fail_action: false  # Don't fail build on findings (just report)
-          issue_title: 'OWASP ZAP Baseline Security Scan'
-          token: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Upload ZAP Report
-        uses: actions/upload-artifact@v3
-        if: always()
-        with:
-          name: zap-baseline-report
-          path: report_html.html
-          retention-days: 30
-
   custom-security-tests:
     name: Custom Security Tests
     runs-on: ubuntu-24.04
@@ -88,10 +34,10 @@ jobs:
       run:
         working-directory: backend
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '20'
           cache: npm
@@ -101,84 +47,15 @@ jobs:
       - name: Test web security policies, CSRF, uploads, malware handling and storage
         run: |
           npm test -- --runInBand --ci --json --outputFile=security-results.json --runTestsByPath \
-            tests/web-policy.test.ts tests/csrf.routes.test.ts tests/upload.controller.test.ts \
+            tests/session-policy.test.ts tests/production-env.test.ts tests/web-policy.test.ts tests/csrf.routes.test.ts tests/upload.controller.test.ts \
             tests/malware.service.test.ts tests/storage.local.test.ts tests/storage.service.test.ts
       - name: Upload test results
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: custom-security-test-results
           path: backend/security-results.json
           if-no-files-found: error
-          retention-days: 30
-
-  nuclei-scan:
-    name: Nuclei Vulnerability Scan
-    runs-on: ubuntu-latest
-    if: false  # Disabled - no automated target scanning configured
-
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v3
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v3
-        with:
-          node-version: '18'
-          cache: 'npm'
-          cache-dependency-path: |
-            backend/package-lock.json
-            frontend/package-lock.json
-
-      - name: Install dependencies
-        run: |
-          cd backend && npm ci
-          cd ../frontend && npm ci
-
-      - name: Setup database
-        run: |
-          cd backend
-          npx prisma generate
-          npx prisma migrate deploy
-
-      - name: Start application
-        run: |
-          cd backend
-          npm run build
-          nohup npm start &
-          sleep 10
-          curl --retry 10 --retry-delay 3 --retry-connrefused http://localhost:5000/health
-
-      - name: Install Nuclei
-        run: |
-          wget https://github.com/projectdiscovery/nuclei/releases/download/v3.1.0/nuclei_3.1.0_linux_amd64.zip
-          unzip nuclei_3.1.0_linux_amd64.zip
-          chmod +x nuclei
-          sudo mv nuclei /usr/local/bin/
-
-      - name: Update Nuclei templates
-        run: nuclei -update-templates
-
-      - name: Run Nuclei scan
-        run: |
-          nuclei -u http://localhost:5000 \
-            -t cves/ \
-            -t vulnerabilities/ \
-            -t exposures/ \
-            -t misconfiguration/ \
-            -t default-logins/ \
-            -severity critical,high,medium \
-            -o nuclei-report.txt \
-            -json -jsonl -irr || true
-
-      - name: Upload Nuclei Report
-        uses: actions/upload-artifact@v3
-        if: always()
-        with:
-          name: nuclei-scan-report
-          path: |
-            nuclei-report.txt
-            nuclei-report.jsonl
           retention-days: 30
 
   ssl-tls-scan:
@@ -188,7 +65,7 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
       - name: Check the documented Nginx TLS policy and negotiate TLS 1.2 and 1.3
@@ -197,15 +74,13 @@ jobs:
   security-report:
     name: Generate Security Report
     runs-on: ubuntu-24.04
-    needs: [owasp-zap-baseline, custom-security-tests, nuclei-scan, ssl-tls-scan]
+    needs: [custom-security-tests, ssl-tls-scan]
     if: always()
     permissions: {}
     steps:
       - name: Report actual job outcomes
         env:
-          ZAP: ${{ needs.owasp-zap-baseline.result }}
           CUSTOM: ${{ needs.custom-security-tests.result }}
-          NUCLEI: ${{ needs.nuclei-scan.result }}
           TLS: ${{ needs.ssl-tls-scan.result }}
         run: |
           {
@@ -213,13 +88,13 @@ jobs:
             echo "| Job | Result |"
             echo "| --- | --- |"
             echo "| Custom security tests | $CUSTOM |"
-            echo "| OWASP ZAP | $ZAP |"
-            echo "| Nuclei | $NUCLEI |"
+            echo "| OWASP ZAP | not configured |"
+            echo "| Nuclei | not configured |"
             echo "| Nginx TLS (local fixture only) | $TLS |"
             echo
-            echo "Skipped checks provide no security assessment."
+            echo "External application scanners are not part of this workflow."
           } | tee security-summary.md >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: security-summary
           path: security-summary.md

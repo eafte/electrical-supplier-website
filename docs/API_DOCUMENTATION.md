@@ -36,7 +36,7 @@ Admin login to get JWT token.
 {
   "success": true,
   "data": {
-    "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
+    "token": "<access-token>",
     "admin": {
       "id": "uuid",
       "email": "admin@electrical-supplier.com",
@@ -602,7 +602,7 @@ curl http://localhost:5000/api/v1/products?page=1&limit=12
 
 ```bash
 curl -X POST http://localhost:5000/api/v1/products \
-  -H "Authorization: Bearer YOUR_TOKEN_HERE" \
+  -H "Authorization: Bearer $ACCESS_TOKEN" \
   -H "Content-Type: application/json" \
   -d '{"name":"Test Product","slug":"test-product","categoryId":"uuid","brandId":"uuid"}'
 ```

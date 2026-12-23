@@ -1,141 +1,45 @@
 name: Security Audit
-
 on:
   schedule:
-    # Run daily at 8 AM UTC
     - cron: '0 8 * * *'
-  workflow_dispatch: # Allow manual trigger
+  workflow_dispatch:
   push:
-    branches: [main]
-    paths:
-      - '**/package.json'
-      - '**/package-lock.json'
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+
+permissions:
+  contents: read
 
 jobs:
   audit:
-    name: NPM Security Audit
-    runs-on: ubuntu-latest
-
+    name: npm audit and signatures (${{ matrix.project }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        project: [root, backend, frontend]
+    defaults:
+      run:
+        working-directory: ${{ matrix.project == 'root' && '.' || matrix.project }}
     steps:
-      - uses: actions/checkout@v4
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          node-version: '20'
-
-      - name: Backend Audit
-        working-directory: ./backend
-        run: |
-          echo "🔍 Running backend security audit..."
-          npm audit --audit-level=moderate --json > backend-audit.json || true
-          npm audit --audit-level=moderate || true
-
-      - name: Frontend Audit
-        working-directory: ./frontend
-        run: |
-          echo "🔍 Running frontend security audit..."
-          npm audit --audit-level=moderate --json > frontend-audit.json || true
-          npm audit --audit-level=moderate || true
-
-      - name: Upload audit results
-        uses: actions/upload-artifact@v4
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22'
+      - run: npm ci --ignore-scripts --include=dev --no-audit
+      - name: Check registry signatures and available attestations
+        run: npm audit signatures --include=dev
+      - name: Reject moderate or higher advisories
+        if: ${{ !cancelled() }}
+        run: npm audit --include=dev --audit-level=moderate --json > "$RUNNER_TEMP/audit.json"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
-          name: security-audit-reports
-          path: |
-            backend/backend-audit.json
-            frontend/frontend-audit.json
-          retention-days: 30
-
-      - name: Check for high/critical vulnerabilities
-        run: |
-          echo "Checking for high/critical vulnerabilities (strict gate)..."
-
-          node <<'NODE'
-          const fs = require('fs');
-          const path = require('path');
-          const ALLOWLIST = [
-            {
-              id: 'GHSA-fc5q-39xc-vjpf',
-              expires: '2026-12-18',
-              reason: 'picomatch ReDoS through 4.0.7; no patched version on npm; dev tooling only (not in npm ls --omit=dev); needs untrusted glob patterns',
-            },
-          ];
-
-          function readAuditJson(p) {
-            if (!fs.existsSync(p)) {
-              throw new Error(`Missing audit report: ${p}`);
-            }
-            const raw = fs.readFileSync(p, 'utf8').trim();
-            if (!raw) throw new Error(`Empty audit report: ${p}`);
-            let json;
-            try {
-              json = JSON.parse(raw);
-            } catch (e) {
-              throw new Error(`Invalid JSON in audit report: ${p}`);
-            }
-            const vulns = json?.metadata?.vulnerabilities;
-            if (!vulns) {
-              throw new Error(`Audit report missing metadata.vulnerabilities: ${p}`);
-            }
-            return {
-              path: p,
-              vulnerabilities: vulns,
-              advisories: json.vulnerabilities || {},
-            };
-          }
-
-          const backend = readAuditJson(path.join('backend', 'backend-audit.json'));
-          const frontend = readAuditJson(path.join('frontend', 'frontend-audit.json'));
-
-          const bHigh = Number(backend.vulnerabilities.high || 0);
-          const bCritical = Number(backend.vulnerabilities.critical || 0);
-          const fHigh = Number(frontend.vulnerabilities.high || 0);
-          const fCritical = Number(frontend.vulnerabilities.critical || 0);
-
-          console.log(`Backend vulnerabilities: high=${bHigh}, critical=${bCritical}`);
-          console.log(`Frontend vulnerabilities: high=${fHigh}, critical=${fCritical}`);
-
-          const advisories = new Map();
-          for (const report of [backend, frontend]) {
-            for (const entry of Object.values(report.advisories)) {
-              if (typeof entry !== 'object' || entry === null || !Array.isArray(entry.via)) continue;
-              for (const via of entry.via) {
-                if (
-                  typeof via === 'object' &&
-                  via !== null &&
-                  (via.severity === 'high' || via.severity === 'critical')
-                ) {
-                  const url = typeof via.url === 'string' ? via.url : '';
-                  if (!advisories.has(url)) {
-                    advisories.set(url, via);
-                  }
-                }
-              }
-            }
-          }
-
-          let blocking = false;
-          const today = new Date().toISOString().slice(0, 10);
-          for (const advisory of advisories.values()) {
-            const allowed = ALLOWLIST.find(
-              (entry) => advisory.url && advisory.url.endsWith(entry.id) && today <= entry.expires,
-            );
-            if (allowed) {
-              console.log(`Allowed advisory: ${advisory.url} (reason: ${allowed.reason}; expires: ${allowed.expires})`);
-            } else {
-              blocking = true;
-              console.error(`Blocking advisory: ${advisory.url || '(missing url)'} (severity=${advisory.severity})`);
-            }
-          }
-
-          if (advisories.size === 0 && bHigh + bCritical + fHigh + fCritical > 0) {
-            blocking = true;
-            console.error('Blocking: audit counts show high/critical findings but no advisory details were found in the reports.');
-          }
-          if (blocking) {
-            process.exit(1);
-          }
-          console.log('✅ No high/critical vulnerabilities found');
-          NODE
+          name: npm-audit-${{ matrix.project }}
+          path: ${{ runner.temp }}/audit.json
+          if-no-files-found: error
+          retention-days: 14
