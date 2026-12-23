@@ -95,7 +95,9 @@ const AdminDashboard = () => {
       // Fetch system health
       try {
         const healthResponse = await fetch(
-          `${import.meta.env.VITE_API_URL || "http://localhost:5000/api/v1"}/health`
+          import.meta.env.VITE_API_URL
+            ? `${import.meta.env.VITE_API_URL}/health`
+            : import.meta.env.DEV ? "http://localhost:5000/health" : "/backend-health"
         );
         if (healthResponse.ok) {
           const healthData = await healthResponse.json();

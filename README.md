@@ -24,6 +24,7 @@ A full-stack B2B electrical supplier website with a product catalog, brand & cat
 - **Admin Panel**: Secure admin login with CRUD for products, categories, brands, and quotes
 - **File Uploads**: Upload product assets (e.g., datasheets) with magic-byte validation
 - **Single-Port Deployment**: Express serves the API and built frontend on the same port
+- [Docker Compose scaling and failover test](docs/compose-scaling.md) with Nginx, three API replicas, Redis and PostgreSQL
 - **Modern UI**: React + Vite frontend with fully responsive mobile-first design
 
 ### Security Features
@@ -61,7 +62,7 @@ A full-stack B2B electrical supplier website with a product catalog, brand & cat
 
 ```powershell
 # Clone
-git clone https://github.com/eis-1/electrical-supplier-website.git
+git clone https://github.com/eafte/electrical-supplier-website.git
 cd electrical-supplier-website
 
 # Install dependencies
@@ -90,7 +91,7 @@ cd ..
 
 ```bash
 # Clone
-git clone https://github.com/eis-1/electrical-supplier-website.git
+git clone https://github.com/eafte/electrical-supplier-website.git
 cd electrical-supplier-website
 
 # Install dependencies
@@ -321,9 +322,9 @@ This project is licensed under the MIT License - see **[`LICENSE`](LICENSE)**.
 
 - **Author**: MD EAFTEKHIRUL ISLAM
 - **Email**: eafte1@outlook.com
-- **GitHub**: [@eis-1](https://github.com/eis-1)
-- **Repository**: [electrical-supplier-website](https://github.com/eis-1/electrical-supplier-website)
-- **Issues**: [Report bugs or request features](https://github.com/eis-1/electrical-supplier-website/issues)
+- **GitHub**: [@eafte](https://github.com/eafte)
+- **Repository**: [electrical-supplier-website](https://github.com/eafte/electrical-supplier-website)
+- **Issues**: [Report bugs or request features](https://github.com/eafte/electrical-supplier-website/issues)
 
 ---
 

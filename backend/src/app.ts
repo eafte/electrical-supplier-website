@@ -266,7 +266,7 @@ export const createApp = (): Application => {
         await redisClient.ping();
         checks.redis = "ok";
       } else {
-        checks.redis = "not_configured";
+        checks.redis = isProduction && env.REDIS_URL ? "error" : "not_configured";
       }
     } catch (error) {
       checks.redis = "error";
