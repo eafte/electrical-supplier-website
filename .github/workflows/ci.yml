@@ -124,5 +124,5 @@ jobs:
         run: |
           if [ -f coverage/coverage-summary.json ]; then
             echo "📊 Coverage Summary:"
-            cat coverage/coverage-summary.json | grep -A 5 "total"
+            grep -A 5 "total" coverage/coverage-summary.json
           fi
