@@ -21,6 +21,7 @@ Write-Host "# JWT Secrets (Keep these private!)" -ForegroundColor Yellow
 Write-Host "JWT_SECRET=$(Get-RandomSecret 32)"
 Write-Host "JWT_REFRESH_SECRET=$(Get-RandomSecret 32)"
 Write-Host "COOKIE_SECRET=$(Get-RandomSecret 32)"
+Write-Host "TWO_FACTOR_ENCRYPTION_KEY=$(Get-RandomSecret 32)"
 Write-Host ""
 
 Write-Host "# Admin Password (CHANGE DEFAULT IMMEDIATELY)" -ForegroundColor Yellow

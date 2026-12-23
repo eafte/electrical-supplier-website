@@ -15,6 +15,7 @@ echo "# JWT Secrets (Keep these private!)"
 echo "JWT_SECRET=$(node -e "console.log(require('crypto').randomBytes(32).toString('base64'))")"
 echo "JWT_REFRESH_SECRET=$(node -e "console.log(require('crypto').randomBytes(32).toString('base64'))")"
 echo "COOKIE_SECRET=$(node -e "console.log(require('crypto').randomBytes(32).toString('base64'))")"
+echo "TWO_FACTOR_ENCRYPTION_KEY=$(node -e "console.log(require('crypto').randomBytes(32).toString('base64'))")"
 echo ""
 
 echo "# Admin Password (CHANGE DEFAULT IMMEDIATELY)"
