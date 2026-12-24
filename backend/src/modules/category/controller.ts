@@ -1,3 +1,4 @@
+import { catalogRead, invalidateCatalog } from "../../utils/catalog-cache";
 import { Request, Response } from "express";
 import { CategoryService } from "./service";
 import { ApiResponse } from "../../utils/response";
@@ -44,7 +45,9 @@ export class CategoryController {
    */
   getAll = asyncHandler(async (req: Request, res: Response) => {
     const includeInactive = req.query.includeInactive === "true";
-    const categories = await this.service.getAllCategories(includeInactive);
+    const load = () => this.service.getAllCategories(includeInactive);
+    const categories = includeInactive || req.headers.authorization
+      ? await load() : await catalogRead("categories", load);
     return ApiResponse.success(res, categories);
   });
 
@@ -58,6 +61,8 @@ export class CategoryController {
     // Sanitize input to prevent prototype pollution
     const sanitizedBody = sanitizeObject(req.body);
     const category = await this.service.createCategory(sanitizedBody);
+    // A new standalone category cannot change an existing product.
+    await invalidateCatalog(undefined, "products" in sanitizedBody ? undefined : "categories");
     return ApiResponse.created(res, category, "Category created successfully");
   });
 
@@ -66,12 +71,14 @@ export class CategoryController {
     // Sanitize input to prevent prototype pollution
     const sanitizedBody = sanitizeObject(req.body);
     const category = await this.service.updateCategory(id, sanitizedBody);
+    await invalidateCatalog();
     return ApiResponse.success(res, category, "Category updated successfully");
   });
 
   delete = asyncHandler(async (req: AuthRequest, res: Response) => {
     const { id } = req.params;
     await this.service.deleteCategory(id);
+    await invalidateCatalog();
     return ApiResponse.success(res, null, "Category deleted successfully");
   });
 }

@@ -2,7 +2,7 @@ import rateLimit, { MemoryStore } from "express-rate-limit";
 import { RedisStore } from "rate-limit-redis";
 import { createHash } from "crypto";
 import { env } from "../config/env";
-import { getRedisClient } from "../config/redis";
+import { getRedisClient, rateLimitCommand } from "../config/redis";
 import { logger } from "../utils/logger";
 import { AppError } from "./error.middleware";
 
@@ -70,11 +70,11 @@ const getStore = (prefix: string): any => {
     logger.info("Using Redis for rate limiting");
     // Create Redis-backed store with namespaced keys
     const store = new RedisStore({
-      sendCommand: (...args: string[]) => redisClient.sendCommand(args),
+      sendCommandCluster: rateLimitCommand,
       // Namespace keys per limiter to avoid collisions
       // Format: rl:<prefix>:<ip> (e.g., rl:quote:192.168.1.1)
       prefix: `rl:${prefix}:`,
-    } as any);
+    });
     storesToShutdown.push(store);
     return store;
   }

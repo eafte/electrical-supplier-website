@@ -1,0 +1,101 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: esw-api
+spec:
+  replicas: 3
+  strategy:
+    rollingUpdate: {maxSurge: 1, maxUnavailable: 0}
+  selector:
+    matchLabels: {app: esw-api}
+  template:
+    metadata:
+      labels: {app: esw-api}
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "9090"
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 50
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1001
+        fsGroup: 1001
+        seccompProfile: {type: RuntimeDefault}
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels: {app: esw-api}
+      containers:
+        - name: api
+          image: esw-api
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          resources:
+            requests: {cpu: 500m, memory: 256Mi}
+            limits: {cpu: "2", memory: 768Mi}
+          envFrom:
+            - secretRef: {name: esw-api}
+          env:
+            - {name: NODE_ENV, value: production}
+            - {name: RUN_DB_PUSH_ON_START, value: "false"}
+            - {name: PORT, value: "5000"}
+            - {name: METRICS_PORT, value: "9090"}
+            - {name: DRAIN_SECONDS, value: "5"}
+            - {name: QUOTE_OUTBOX, value: "true"}
+            - {name: TRUST_PROXY, value: "true"}
+            - {name: UPLOAD_DIR, value: /tmp/uploads}
+            - {name: STORAGE_PROVIDER, value: s3}
+            - {name: S3_PUBLIC_BUCKET, value: "false"}
+            - {name: MALWARE_SCAN_FAIL_MODE, value: fail_closed}
+            - name: REDIS_URL
+              valueFrom:
+                secretKeyRef: {name: esw-api, key: REDIS_URL}
+          ports:
+            - {name: web, containerPort: 5000}
+            - {name: metrics, containerPort: 9090}
+          readinessProbe:
+            httpGet: {path: /ready, port: web, scheme: HTTP}
+            periodSeconds: 3
+            timeoutSeconds: 2
+            failureThreshold: 2
+          livenessProbe:
+            httpGet: {path: /health, port: web, scheme: HTTP}
+            initialDelaySeconds: 20
+            periodSeconds: 10
+            timeoutSeconds: 3
+          volumeMounts:
+            - {name: scratch, mountPath: /tmp}
+      volumes:
+        - name: scratch
+          emptyDir: {sizeLimit: 512Mi}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: esw-api
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels: {app: esw-api}
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: esw-api
+spec:
+  scaleTargetRef: {apiVersion: apps/v1, kind: Deployment, name: esw-api}
+  minReplicas: 3
+  maxReplicas: 12
+  behavior:
+    scaleDown:
+      stabilizationWindowSeconds: 300
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target: {type: Utilization, averageUtilization: 65}

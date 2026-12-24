@@ -194,7 +194,7 @@ export class ProductService {
   async getProductBySlug(slug: string): Promise<ProductWithRelations> {
     const product = await this.repository.findBySlug(slug);
 
-    if (!product) {
+    if (!product || product.isActive === false) {
       throw new AppError(404, "Product not found");
     }
 

@@ -1,0 +1,32 @@
+# Only used by test-scaling.mjs, with random names and disposable credentials.
+services:
+  backend:
+    environment:
+      REDIS_CLUSTER: "true"
+      METRICS_PORT: "9090"
+      QUOTE_OUTBOX: "true"
+      CATALOG_DATABASE_URL: postgresql://electrical:${DB_PASSWORD}@standby:5432/electrical_supplier?connection_limit=2&connect_timeout=2&pool_timeout=3
+  redis:
+    command: &cluster ["redis-server", "--cluster-enabled", "yes", "--cluster-node-timeout", "3000"]
+  cache2:
+    image: redis:7-alpine
+    command: *cluster
+  cache3:
+    image: redis:7-alpine
+    command: *cluster
+  standby:
+    image: postgres:16-alpine
+    environment:
+      PGPASSWORD: ${DB_PASSWORD}
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        chown postgres:postgres "$$PGDATA"
+        chmod 700 "$$PGDATA"
+        su-exec postgres pg_basebackup -h postgres -U electrical -D "$$PGDATA" -R -X stream
+        exec su-exec postgres postgres -c hot_standby=on
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "electrical", "-d", "electrical_supplier"]
+      interval: 2s
+      timeout: 2s
+      retries: 30

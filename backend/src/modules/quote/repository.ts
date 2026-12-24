@@ -143,6 +143,10 @@ export class QuoteRepository {
       data: {
         ...data,
         createdDay,
+        // The quote and both jobs commit together. No SMTP work inside the transaction.
+        ...(process.env.QUOTE_OUTBOX === "true" && {
+          deliveries: { create: [{ recipient: "admin" }, { recipient: "customer" }] },
+        }),
       },
     });
   }

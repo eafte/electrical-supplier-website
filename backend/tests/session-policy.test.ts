@@ -1,5 +1,6 @@
 import { describe, expect, jest, test } from "@jest/globals";
 import jwt from "jsonwebtoken";
+import legacyBcrypt from "bcryptjs";
 import { env } from "../src/config/env";
 import { AuthService } from "../src/modules/auth/service";
 import { AuthRepository } from "../src/modules/auth/repository";
@@ -37,5 +38,29 @@ describe("Session policy", () => {
     const digest = await hash("fixture-password", 4);
     await expect(repository.verifyPassword("other-password", digest)).resolves.toBe(false);
     await expect(repository.verifyPassword("fixture-password", digest)).resolves.toBe(true);
+  });
+
+  test("new hashes preserve the configured cost and work with the previous verifier", async () => {
+    const repository = new AuthRepository();
+    const password = "fixture-নিরাপদ-123";
+    const digest = await repository.hashPassword(password);
+    expect(legacyBcrypt.getRounds(digest)).toBe(env.BCRYPT_ROUNDS);
+    expect(await legacyBcrypt.compare(password, digest)).toBe(true);
+    expect(await repository.verifyPassword(password, digest)).toBe(true);
+    expect(await repository.verifyPassword("wrong", digest)).toBe(false);
+  });
+
+  test("concurrent comparisons preserve existing bcryptjs credentials and reject mismatches", async () => {
+    const repository = new AuthRepository();
+    const password = "fixture-নিরাপদ-123";
+    const digest = await legacyBcrypt.hash(password, 10);
+    const legacy = digest.replace(/^\$2a\$/, "$2y$");
+    const results = await Promise.all([
+      repository.verifyPassword(password, digest),
+      repository.verifyPassword("wrong", digest),
+      repository.verifyPassword(password, legacy),
+      repository.verifyPassword("wrong", legacy),
+    ]);
+    expect(results).toEqual([true, false, true, false]);
   });
 });

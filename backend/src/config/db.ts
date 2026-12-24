@@ -91,6 +91,31 @@ if (env.NODE_ENV !== "production") {
   globalThis.prisma = prisma;
 }
 
+// An optional read-only PostgreSQL endpoint for public catalog lists only.
+const reader = process.env.CATALOG_DATABASE_URL
+  ? new PrismaClient({ datasourceUrl: process.env.CATALOG_DATABASE_URL }) : null;
+let retryAt = 0;
+let probing = false;
+
+export async function catalogQuery<T>(query: (db: PrismaClient) => Promise<T>): Promise<T> {
+  if (!reader || Date.now() < retryAt || probing) return query(prisma);
+  if (retryAt) probing = true;
+  try {
+    const value = await query(reader);
+    retryAt = 0;
+    return value;
+  } catch (error) {
+    // A disconnected pool may surface an unclassified driver error. Retry this
+    // read once on the primary; errors from the primary propagate normally.
+    if (error instanceof Error && error.name === "PrismaClientValidationError") throw error;
+    retryAt = Date.now() + 15000;
+    logger.warn("Catalog replica unavailable, reading from primary");
+    return query(prisma);
+  } finally {
+    probing = false;
+  }
+}
+
 // Connect to database
 export const connectDatabase = async (): Promise<void> => {
   try {
@@ -113,7 +138,7 @@ export const connectDatabase = async (): Promise<void> => {
 // Disconnect from database
 export const disconnectDatabase = async (): Promise<void> => {
   try {
-    await prisma.$disconnect();
+    await Promise.all([prisma.$disconnect(), reader?.$disconnect()]);
     logger.info("Database disconnected");
   } catch (error) {
     logger.error("Error disconnecting database:", error);
