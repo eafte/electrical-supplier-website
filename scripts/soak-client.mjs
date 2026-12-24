@@ -127,8 +127,8 @@ export async function run(origin, password, sec, cap) {
           else if (op === "login") tokens.set(id, val.data.token);
         }
         const good = code === 200 || code === 201;
-        const r = (stats[op] ??= { ms: [], codes: {} });
-        r.codes[code] = (r.codes[code] || 0) + 1;
+        const r = (stats[op] ??= { ms: [], codes: new Map() });
+        r.codes.set(code, (r.codes.get(code) ?? 0) + 1);
         if (good) {
           const end = now();
           wire.push(end - sent);
@@ -267,7 +267,7 @@ export async function run(origin, password, sec, cap) {
         p50: pct(ms, 50),
         p95: pct(ms, 95),
         p99: pct(ms, 99),
-        codes: x.codes,
+        codes: Object.fromEntries(x.codes),
       };
     }
     all.sort((a, b) => a - b);
