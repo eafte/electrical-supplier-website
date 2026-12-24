@@ -17,6 +17,8 @@ export const initRedis = async (): Promise<void> => {
   try {
     redisClient = createClient({
       url: env.REDIS_URL,
+      // Bound memory during an outage rather than queuing traffic until reconnection.
+      disableOfflineQueue: true,
       socket: {
         connectTimeout: 5000,
         reconnectStrategy: (retries) => {
@@ -46,6 +48,8 @@ export const initRedis = async (): Promise<void> => {
   } catch (error) {
     logger.error("Failed to initialize Redis:", error);
     redisClient = null;
+    // Configured production replicas must agree on the rate-limit store.
+    if (env.NODE_ENV === "production") throw error;
   }
 };
 

@@ -68,6 +68,7 @@ export const uploadService = {
     }
     // Remove leading slash if present
     const cleanUrl = url.startsWith("/") ? url.substring(1) : url;
-    return `${import.meta.env.VITE_API_URL || "http://localhost:5000"}/${cleanUrl}`;
+    const origin = import.meta.env.VITE_API_URL || (import.meta.env.DEV ? "http://localhost:5000" : "");
+    return `${origin}/${cleanUrl}`;
   },
 };
