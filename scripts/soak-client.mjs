@@ -41,6 +41,9 @@ export async function run(origin, password, sec, cap) {
     lag = [];
   const agent = new http.Agent({
     keepAlive: true,
+    // Retire idle sockets before Nginx's 20 s keepalive deadline. Keep the
+    // per-request deadline shorter than this and never replay writes.
+    timeout: 15000,
     maxSockets: cap,
     maxFreeSockets: free,
   });
