@@ -28,7 +28,7 @@
     "prisma:studio": "npm --prefix backend run prisma:studio"
   },
   "devDependencies": {
-    "@axe-core/playwright": "^4.11.0",
+    "@axe-core/playwright": "^4.14.1",
     "@lhci/cli": "^0.16.1",
     "@playwright/test": "^1.57.0",
     "concurrently": "^8.2.2"
