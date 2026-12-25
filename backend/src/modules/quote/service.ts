@@ -398,6 +398,7 @@ export class QuoteService {
     try {
       // Insert into database
       const createdQuote = await this.repository.create(data);
+      if (process.env.QUOTE_OUTBOX === "true") return createdQuote;
 
       // ========================================
       // GENERATE REFERENCE NUMBER

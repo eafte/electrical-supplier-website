@@ -1,3 +1,4 @@
+import { startMetrics } from "./metrics";
 import { createApp } from "./app";
 import { env } from "./config/env";
 import { connectDatabase, disconnectDatabase } from "./config/db";
@@ -35,9 +36,22 @@ const startServer = async () => {
       });
     });
 
+    const metrics = startMetrics();
+    server.headersTimeout = 15000;
+    server.requestTimeout = 60000;
+    server.keepAliveTimeout = 10000;
+
     // Graceful shutdown
     const shutdown = async (signal: string) => {
       logger.info(`Received ${signal}, starting graceful shutdown...`);
+
+      if (app.locals.draining) return;
+      app.locals.draining = true;
+      metrics?.close();
+      // Let orchestrators remove this replica from service endpoints before closing sockets.
+      if (process.env.DRAIN_SECONDS) {
+        await new Promise(resolve => setTimeout(resolve, Math.min(10, Number(process.env.DRAIN_SECONDS)) * 1000));
+      }
 
       // Stop accepting new connections
       server.close(async () => {

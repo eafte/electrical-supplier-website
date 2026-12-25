@@ -121,6 +121,7 @@ model Product {
   @@index([brandId])
   @@index([isActive])
   @@index([isFeatured])
+  @@index([isActive, isFeatured, createdAt, id])
   @@map("products")
 }
 
@@ -140,7 +141,22 @@ model ProductSpec {
   @@map("product_specs")
 }
 
+model QuoteDelivery {
+  id          String       @id @default(uuid())
+  quoteId     String
+  recipient   String
+  attempts    Int          @default(0)
+  availableAt DateTime     @default(now())
+  failed      Boolean      @default(false)
+  quote       QuoteRequest @relation(fields: [quoteId], references: [id], onDelete: Cascade)
+
+  @@unique([quoteId, recipient])
+  @@index([failed, availableAt])
+  @@map("quote_deliveries")
+}
+
 model QuoteRequest {
+  deliveries QuoteDelivery[]
   id             String   @id @default(uuid())
   name           String
   company        String?

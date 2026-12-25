@@ -1,8 +1,21 @@
-import { createClient } from "redis";
+import { createClient, createCluster } from "redis";
+import type { RedisReply, SendCommandClusterFn } from "rate-limit-redis";
 import { env } from "./env";
 import { logger } from "../utils/logger";
 
-let redisClient: ReturnType<typeof createClient> | null = null;
+interface RedisConnection {
+  get(key: string): Promise<string | null>;
+  set(key: string, value: string, options?: { EX: number }): Promise<string | null>;
+  ping(): Promise<string>;
+  quit(): Promise<unknown>;
+  command: SendCommandClusterFn;
+}
+let redisClient: RedisConnection | null = null;
+
+export const rateLimitCommand: SendCommandClusterFn = async details => {
+  if (!redisClient) throw new Error("Rate limit store unavailable");
+  return redisClient.command(details);
+};
 
 /**
  * Initialize Redis connection if REDIS_URL is configured
@@ -15,35 +28,45 @@ export const initRedis = async (): Promise<void> => {
   }
 
   try {
-    redisClient = createClient({
-      url: env.REDIS_URL,
+    const options = {
       // Bound memory during an outage rather than queuing traffic until reconnection.
       disableOfflineQueue: true,
+      commandsQueueMaxLength: 2048,
       socket: {
         connectTimeout: 5000,
-        reconnectStrategy: (retries) => {
-          if (retries > 10) {
+        reconnectStrategy: (retries: number) => {
+          if (retries > 10 && env.NODE_ENV !== "production") {
             logger.error("Redis reconnection failed after 10 attempts");
             return new Error("Redis reconnection limit exceeded");
           }
           return Math.min(retries * 100, 3000);
         },
       },
-    });
-
-    redisClient.on("error", (err) => {
-      logger.error("Redis client error:", err);
-    });
-
-    redisClient.on("connect", () => {
-      logger.info("Redis client connected");
-    });
-
-    redisClient.on("reconnecting", () => {
-      logger.warn("Redis client reconnecting...");
-    });
-
-    await redisClient.connect();
+    };
+    const onError = (err: Error) => logger.error("Redis client error:", err);
+    if (process.env.REDIS_CLUSTER === "true") {
+      const cluster = createCluster({ rootNodes: [{ url: env.REDIS_URL }], defaults: options });
+      cluster.on("error", onError);
+      await cluster.connect();
+      redisClient = {
+        get: key => cluster.get(key),
+        set: (key, value, expiry) => cluster.set(key, value, expiry),
+        ping: () => cluster.ping(),
+        quit: () => cluster.quit(),
+        command: ({ key, isReadOnly, command }) => cluster.sendCommand<RedisReply>(key, isReadOnly, command),
+      };
+    } else {
+      const single = createClient({ ...options, url: env.REDIS_URL });
+      single.on("error", onError);
+      await single.connect();
+      redisClient = {
+        get: key => single.get(key),
+        set: (key, value, expiry) => single.set(key, value, expiry),
+        ping: () => single.ping(),
+        quit: () => single.quit(),
+        command: ({ command }) => single.sendCommand<RedisReply>(command),
+      };
+    }
     logger.info("Redis connection established successfully");
   } catch (error) {
     logger.error("Failed to initialize Redis:", error);
@@ -56,7 +79,7 @@ export const initRedis = async (): Promise<void> => {
 /**
  * Get Redis client instance (may be null if not configured or connection failed)
  */
-export const getRedisClient = (): ReturnType<typeof createClient> | null => {
+export const getRedisClient = (): RedisConnection | null => {
   return redisClient;
 };
 

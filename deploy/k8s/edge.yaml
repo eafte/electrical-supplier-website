@@ -1,0 +1,91 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: esw-edge
+spec:
+  replicas: 2
+  strategy:
+    rollingUpdate: {maxSurge: 1, maxUnavailable: 0}
+  selector:
+    matchLabels: {app: esw-edge}
+  template:
+    metadata:
+      labels: {app: esw-edge}
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 50
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 101
+        fsGroup: 101
+        seccompProfile: {type: RuntimeDefault}
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels: {app: esw-edge}
+      containers:
+        - name: edge
+          image: esw-edge
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          resources:
+            requests: {cpu: 150m, memory: 128Mi}
+            limits: {cpu: "1", memory: 384Mi}
+          command: ["/bin/sh", "/config/start.sh"]
+          env:
+            - name: POD_NAMESPACE
+              valueFrom:
+                fieldRef: {fieldPath: metadata.namespace}
+          ports:
+            - {name: web, containerPort: 8443}
+          readinessProbe:
+            httpGet: {path: /health, port: web, scheme: HTTPS}
+            periodSeconds: 3
+            timeoutSeconds: 2
+            failureThreshold: 2
+          livenessProbe:
+            httpGet: {path: /health, port: web, scheme: HTTPS}
+            initialDelaySeconds: 20
+            periodSeconds: 10
+            timeoutSeconds: 3
+          volumeMounts:
+            - {name: scratch, mountPath: /tmp}
+            - {name: tls, mountPath: /tls, readOnly: true}
+            - {name: config, mountPath: /config, readOnly: true}
+      volumes:
+        - name: scratch
+          emptyDir: {sizeLimit: 512Mi}
+        - name: tls
+          secret: {secretName: esw-tls, defaultMode: 288}
+        - name: config
+          configMap: {name: edge-start}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: esw-edge
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels: {app: esw-edge}
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: esw-edge
+spec:
+  scaleTargetRef: {apiVersion: apps/v1, kind: Deployment, name: esw-edge}
+  minReplicas: 2
+  maxReplicas: 6
+  behavior:
+    scaleDown:
+      stabilizationWindowSeconds: 300
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target: {type: Utilization, averageUtilization: 65}

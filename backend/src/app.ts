@@ -1,3 +1,5 @@
+import { trackRequests } from "./metrics";
+import { capacityLimit } from "./middlewares/capacity";
 import express, { Application, Request, Response, NextFunction } from "express";
 import cors from "cors";
 import helmet from "helmet";
@@ -183,6 +185,9 @@ export const createApp = (): Application => {
     }),
   );
 
+  // Shed excess work before allocating body buffers. Health probes stay independent.
+  app.use(`/api/${env.API_VERSION}`, trackRequests, capacityLimit(Number(process.env.API_MAX_INFLIGHT ?? 128)));
+
   // Body parsing middleware with strict size limits to prevent DoS
   // 10kb limit for JSON/form data (sufficient for API requests)
   // File uploads handled separately by multer with higher limits
@@ -242,6 +247,7 @@ export const createApp = (): Application => {
 
   // Readiness check endpoint (includes dependencies)
   app.get("/ready", async (_req, res) => {
+    if (app.locals.draining) return res.status(503).json({ status: "draining" });
     const isProduction = env.NODE_ENV === "production";
     const checks = {
       database: "unknown",
@@ -278,7 +284,7 @@ export const createApp = (): Application => {
       (checks.redis === "ok" || checks.redis === "not_configured");
     const statusCode = allHealthy ? 200 : 503;
 
-    res.status(statusCode).json({
+    return res.status(statusCode).json({
       status: allHealthy ? "ready" : "not_ready",
       timestamp: new Date().toISOString(),
       environment: env.NODE_ENV,

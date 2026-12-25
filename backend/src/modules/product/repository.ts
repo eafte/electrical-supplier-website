@@ -1,4 +1,4 @@
-import { prisma } from "../../config/db";
+import { prisma, catalogQuery } from "../../config/db";
 import { Product, Prisma } from "@prisma/client";
 
 /**
@@ -108,19 +108,19 @@ export class ProductRepository {
       where.isFeatured = filters.featured;
     }
 
-    const [products, total] = await Promise.all([
-      prisma.product.findMany({
+    const [products, total] = await catalogQuery(db => Promise.all([
+      db.product.findMany({
         where,
         include: {
           category: true,
           brand: true,
         },
-        orderBy: [{ isFeatured: "desc" }, { createdAt: "desc" }],
+        orderBy: [{ isFeatured: "desc" }, { createdAt: "desc" }, { id: "desc" }],
         skip,
         take: limit,
       }),
-      prisma.product.count({ where }),
-    ]);
+      db.product.count({ where }),
+    ]));
 
     return {
       items: products,
@@ -180,23 +180,12 @@ export class ProductRepository {
   async update(id: string, data: Partial<CreateProductData>): Promise<Product> {
     const { specs, ...productData } = data;
 
-    // If specs are provided, delete existing and create new ones
-    if (specs !== undefined) {
-      await prisma.productSpec.deleteMany({
-        where: { productId: id },
-      });
-    }
-
+    // Nested writes replace specs atomically, even when the replacement list is empty.
     return prisma.product.update({
       where: { id },
       data: {
         ...productData,
-        ...(specs &&
-          specs.length > 0 && {
-            specs: {
-              create: specs,
-            },
-          }),
+        ...(specs !== undefined && { specs: { deleteMany: {}, create: specs } }),
       },
       include: {
         category: true,

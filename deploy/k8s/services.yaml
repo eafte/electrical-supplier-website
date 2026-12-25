@@ -1,0 +1,38 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: backend
+spec:
+  clusterIP: None
+  selector: {app: esw-api}
+  ports:
+    - {name: http, port: 5000, targetPort: 5000}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: esw-edge
+spec:
+  type: LoadBalancer
+  externalTrafficPolicy: Local
+  selector: {app: esw-edge}
+  ports:
+    - {name: https, port: 443, targetPort: 8443}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: restrict-api
+spec:
+  podSelector:
+    matchLabels: {app: esw-api}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: {app: esw-edge}
+      ports: [{port: 5000, protocol: TCP}]
+    - from:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: monitoring}
+      ports: [{port: 9090, protocol: TCP}]

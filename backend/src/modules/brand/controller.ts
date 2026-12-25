@@ -1,3 +1,4 @@
+import { catalogRead, invalidateCatalog } from "../../utils/catalog-cache";
 import { Request, Response } from "express";
 import { BrandService } from "./service";
 import { ApiResponse } from "../../utils/response";
@@ -34,7 +35,9 @@ export class BrandController {
 
   getAll = asyncHandler(async (req: Request, res: Response) => {
     const includeInactive = req.query.includeInactive === "true";
-    const brands = await this.service.getAllBrands(includeInactive);
+    const load = () => this.service.getAllBrands(includeInactive);
+    const brands = includeInactive || req.headers.authorization
+      ? await load() : await catalogRead("brands", load);
     return ApiResponse.success(res, brands);
   });
 
@@ -48,6 +51,7 @@ export class BrandController {
     // Sanitize input to prevent prototype pollution
     const sanitizedBody = sanitizeObject(req.body);
     const brand = await this.service.createBrand(sanitizedBody);
+    await invalidateCatalog(undefined, "products" in sanitizedBody ? undefined : "brands");
     return ApiResponse.created(res, brand, "Brand created successfully");
   });
 
@@ -56,12 +60,14 @@ export class BrandController {
     // Sanitize input to prevent prototype pollution
     const sanitizedBody = sanitizeObject(req.body);
     const brand = await this.service.updateBrand(id, sanitizedBody);
+    await invalidateCatalog();
     return ApiResponse.success(res, brand, "Brand updated successfully");
   });
 
   delete = asyncHandler(async (req: AuthRequest, res: Response) => {
     const { id } = req.params;
     await this.service.deleteBrand(id);
+    await invalidateCatalog();
     return ApiResponse.success(res, null, "Brand deleted successfully");
   });
 }

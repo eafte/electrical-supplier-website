@@ -1,5 +1,7 @@
 import { prisma } from "../../config/db";
-import bcrypt from "bcryptjs";
+import { measurePasswordCheck } from "../../metrics";
+import bcrypt from "bcrypt";
+import legacyBcrypt from "bcryptjs";
 import { Admin } from "@prisma/client";
 
 /**
@@ -9,7 +11,7 @@ import { Admin } from "@prisma/client";
  * Handles admin account management and password security.
  *
  * **Password Security:**
- * - Uses bcryptjs for password hashing
+ * - Uses asynchronous native bcrypt to keep CPU work off the event loop
  * - Configurable salt rounds from environment (BCRYPT_ROUNDS)
  * - Passwords never stored in plain text
  * - Comparison done through bcrypt.compare (timing-safe)
@@ -25,7 +27,7 @@ import { Admin } from "@prisma/client";
  * - Password verification uses timing-safe comparison
  * - Hash rounds configurable for performance vs security tradeoff
  *
- * @see {@link https://github.com/kelektiv/node.bcrypt.js bcryptjs documentation}
+ * @see {@link https://github.com/kelektiv/node.bcrypt.js bcrypt documentation}
  */
 export class AuthRepository {
   async findAdminByEmail(email: string): Promise<Admin | null> {
@@ -74,7 +76,12 @@ export class AuthRepository {
     plainPassword: string,
     hashedPassword: string,
   ): Promise<boolean> {
-    return bcrypt.compare(plainPassword, hashedPassword);
+    // Keep the previous verifier for legacy prefixes outside native bcrypt's
+    // supported 2a/2b formats. Never retry a failed native comparison.
+    if (hashedPassword.startsWith("$2y$") || hashedPassword.startsWith("$2$")) {
+      return measurePasswordCheck(() => legacyBcrypt.compare(plainPassword, hashedPassword));
+    }
+    return measurePasswordCheck(() => bcrypt.compare(plainPassword, hashedPassword));
   }
 
   async hashPassword(password: string): Promise<string> {

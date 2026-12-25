@@ -1,0 +1,57 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: esw-worker
+spec:
+  replicas: 2
+  strategy:
+    rollingUpdate: {maxSurge: 1, maxUnavailable: 0}
+  selector:
+    matchLabels: {app: esw-worker}
+  template:
+    metadata:
+      labels: {app: esw-worker}
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 50
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1001
+        fsGroup: 1001
+        seccompProfile: {type: RuntimeDefault}
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels: {app: esw-worker}
+      containers:
+        - name: worker
+          image: esw-api
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          resources:
+            requests: {cpu: 150m, memory: 128Mi}
+            limits: {cpu: "1", memory: 384Mi}
+          envFrom:
+            - secretRef: {name: esw-worker}
+          env:
+            - {name: NODE_ENV, value: production}
+            - {name: RUN_DB_PUSH_ON_START, value: "false"}
+          args: ["node", "dist/quote-worker.js"]
+          volumeMounts:
+            - {name: scratch, mountPath: /tmp}
+      volumes:
+        - name: scratch
+          emptyDir: {sizeLimit: 512Mi}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: esw-worker
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels: {app: esw-worker}

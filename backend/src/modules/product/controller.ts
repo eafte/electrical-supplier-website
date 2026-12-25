@@ -1,3 +1,4 @@
+import { catalogRead, invalidateCatalog } from "../../utils/catalog-cache";
 import { Request, Response } from "express";
 import { ProductService } from "./service";
 import { ApiResponse } from "../../utils/response";
@@ -81,11 +82,15 @@ export class ProductController {
     const requestedLimit = parseInt(limit as string, 10) || env.DEFAULT_PAGE_SIZE;
     const limitNum = Math.min(requestedLimit, env.MAX_PAGE_SIZE);
 
-    const { items, total } = await this.service.getAllProducts(
-      filters,
-      pageNum,
-      limitNum,
-    );
+    if (!Number.isSafeInteger(pageNum) || pageNum < 1 || limitNum < 1 || (pageNum - 1) * limitNum > 100000) {
+      return ApiResponse.badRequest(res, "Invalid pagination");
+    }
+    const load = () => this.service.getAllProducts(filters, pageNum, limitNum);
+    // Limit cache cardinality to common public browse pages. Searches never enter Redis.
+    const cacheable = !req.headers.authorization && !category && !brand && !search && pageNum <= 10;
+    const { items, total } = cacheable
+      ? await catalogRead(JSON.stringify(["products", pageNum, limitNum, filters.featured]), load)
+      : await load();
 
     return ApiResponse.paginated(res, items, pageNum, limitNum, total);
   });
@@ -98,7 +103,8 @@ export class ProductController {
 
   getBySlug = asyncHandler(async (req: Request, res: Response) => {
     const { slug } = req.params;
-    const product = await this.service.getProductBySlug(slug);
+    const load = () => this.service.getProductBySlug(slug);
+    const product = req.headers.authorization ? await load() : await catalogRead("product:" + slug, load);
     return ApiResponse.success(res, product);
   });
 
@@ -106,6 +112,7 @@ export class ProductController {
     // Sanitize input to prevent prototype pollution
     const sanitizedBody = sanitizeObject(req.body);
     const product = await this.service.createProduct(sanitizedBody);
+    await invalidateCatalog();
     logger.audit("product_created", req.admin?.id || "unknown", {
       productId: product.id,
       productName: product.name,
@@ -118,6 +125,7 @@ export class ProductController {
     // Sanitize input to prevent prototype pollution
     const sanitizedBody = sanitizeObject(req.body);
     const product = await this.service.updateProduct(id, sanitizedBody);
+    await invalidateCatalog();
     logger.audit("product_updated", req.admin?.id || "unknown", {
       productId: id,
       productName: product.name,
@@ -128,6 +136,7 @@ export class ProductController {
   delete = asyncHandler(async (req: AuthRequest, res: Response) => {
     const { id } = req.params;
     await this.service.deleteProduct(id);
+    await invalidateCatalog();
     logger.audit("product_deleted", req.admin?.id || "unknown", {
       productId: id,
     });

@@ -1,5 +1,7 @@
 # Electrical Supplier Website (B2B)
 
+[Scaling, failover and deployment checks](docs/scaling.md)
+
 [![Node.js](https://img.shields.io/badge/Node.js-22.19.0-339933?logo=node.js&logoColor=white)](https://nodejs.org/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.x-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 [![React](https://img.shields.io/badge/React-18-61DAFB?logo=react&logoColor=0B0F14)](https://react.dev/)
@@ -24,7 +26,7 @@ A full-stack B2B electrical supplier website with a product catalog, brand & cat
 - **Admin Panel**: Secure admin login with CRUD for products, categories, brands, and quotes
 - **File Uploads**: Upload product assets (e.g., datasheets) with magic-byte validation
 - **Single-Port Deployment**: Express serves the API and built frontend on the same port
-- [Docker Compose scaling and failover test](docs/compose-scaling.md) with Nginx, three API replicas, Redis and PostgreSQL
+- [Docker Compose scaling and failover test](docs/compose-scaling.md) with Nginx, four API replicas by default, Redis and PostgreSQL
 - **Modern UI**: React + Vite frontend with fully responsive mobile-first design
 
 ### Security Features
