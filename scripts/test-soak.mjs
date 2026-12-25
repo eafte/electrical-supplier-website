@@ -26,6 +26,7 @@ const cycles = seconds * 160;
 const project = "writebench-" + randomBytes(6).toString("hex");
 const env = {
   ...process.env,
+  COMPOSE_PARALLEL_LIMIT: "1",
   CATALOG_DATABASE_URL: "",
   QUOTE_OUTBOX: "false",
   CATALOG_TTL_SECONDS: "15",
@@ -49,6 +50,8 @@ function docker(...args) {
   return execFileSync("docker", args, {
     encoding: "utf8",
     env,
+    // Compose's --wait-timeout only covers health checks, not container creation.
+    timeout: 300_000,
     maxBuffer: 8e6,
   }).trim();
 }
@@ -141,7 +144,8 @@ try {
     return "http://" + compose("port", "frontend", "8080");
   }
   console.log(project);
-  compose("up", "--build", "--wait", "--wait-timeout", "150");
+  // Start once with the isolated benchmark overrides to avoid recreating replicas.
+  mode("up", "--build", "--wait", "--wait-timeout", "150");
   const password = randomBytes(24).toString("hex");
   const hash = bcrypt.hashSync(password, 10);
   const sql = `
@@ -202,8 +206,7 @@ try {
     body: JSON.stringify({ email: "bench1@example.test", password }),
   });
   assert((await baseline.json()).data?.token);
-  console.log("Default login passed");
-  mode("up", "--wait", "--wait-timeout", "120", "--no-build");
+  console.log("Fixture login passed");
   const backends = compose("ps", "-q", "backend").split(/\s+/);
   assert.equal(backends.length, replicas);
   console.log("driver", driver, "replicas", replicas);
@@ -216,6 +219,20 @@ try {
       ? await runInNetwork(password)
       : await run(origin, password, seconds, cap);
   if (driver === "host") console.log(JSON.stringify(result));
+  // Snapshot only aggregate counters from the isolated stack, before teardown.
+  const totals = new Map();
+  for (const id of backends) {
+    const metrics = docker("exec", id, "node", "-e",
+      "fetch('http://127.0.0.1:9090/metrics').then(r=>r.text()).then(t=>console.log(t))");
+    for (const line of metrics.split(/\r?\n/)) {
+      const [name, raw] = line.split(" ");
+      if (!/^(api_|password_|upload_|catalog_)/.test(name)) continue;
+      const value = Number(raw);
+      const current = totals.get(name) ?? 0;
+      totals.set(name, name.endsWith("_peak") ? Math.max(current, value) : current + value);
+    }
+  }
+  console.log("metrics", JSON.stringify(Object.fromEntries(totals)));
   const [counts, files] = verify();
   console.log("counts", counts, files);
   const { stats } = result;

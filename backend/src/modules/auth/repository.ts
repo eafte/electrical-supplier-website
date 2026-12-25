@@ -1,5 +1,6 @@
 import { prisma } from "../../config/db";
 import { measurePasswordCheck } from "../../metrics";
+import { passwordWork } from "./password-work";
 import bcrypt from "bcrypt";
 import legacyBcrypt from "bcryptjs";
 import { Admin } from "@prisma/client";
@@ -79,15 +80,15 @@ export class AuthRepository {
     // Keep the previous verifier for legacy prefixes outside native bcrypt's
     // supported 2a/2b formats. Never retry a failed native comparison.
     if (hashedPassword.startsWith("$2y$") || hashedPassword.startsWith("$2$")) {
-      return measurePasswordCheck(() => legacyBcrypt.compare(plainPassword, hashedPassword));
+      return measurePasswordCheck(() => passwordWork(() => legacyBcrypt.compare(plainPassword, hashedPassword)));
     }
-    return measurePasswordCheck(() => bcrypt.compare(plainPassword, hashedPassword));
+    return measurePasswordCheck(() => passwordWork(() => bcrypt.compare(plainPassword, hashedPassword)));
   }
 
   async hashPassword(password: string): Promise<string> {
     const { BCRYPT_ROUNDS } = await import("../../config/env").then(
       (m) => m.env,
     );
-    return bcrypt.hash(password, BCRYPT_ROUNDS);
+    return passwordWork(() => bcrypt.hash(password, BCRYPT_ROUNDS));
   }
 }
