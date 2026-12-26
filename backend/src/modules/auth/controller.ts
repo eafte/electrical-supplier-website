@@ -111,12 +111,22 @@ export class AuthController {
     // - Checking if account is active
     // - Determining if 2FA is required
     // - Generating JWT tokens if 2FA not required
-    const loginResult = await this.authService.login(
-      email,
-      password,
-      clientIp,
-      clientUserAgent
-    );
+    if (res.destroyed) return;
+    const connection = new AbortController();
+    const disconnect = () => connection.abort();
+    res.once("close", disconnect);
+    let loginResult;
+    try {
+      loginResult = await this.authService.login(
+        email, password, clientIp, clientUserAgent, connection.signal,
+      );
+    } catch (error) {
+      if (connection.signal.aborted && error === connection.signal.reason) return;
+      throw error;
+    } finally {
+      res.off("close", disconnect);
+    }
+    if (res.destroyed) return;
 
     // STEP 4: Handle 2FA requirement
     // WHY separate 2FA flow?

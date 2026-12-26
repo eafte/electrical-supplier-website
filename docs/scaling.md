@@ -2,13 +2,32 @@
 
 Treat replica counts as starting values. Size for peak requests per second by operation, concurrent uploads, bytes transferred, password verification CPU and database writes. Registered account count alone cannot predict capacity.
 
+## Local load results
+
+The mixed workload ran for eight scheduled minutes per test on one Windows laptop (Core i7-12700H, Docker Desktop with 20 logical CPUs and about 2 GiB of VM memory). Five API replicas shared the same physical CPU behind Nginx. Each run used up to 352 client connections. Windows used the published loopback port and the Docker client used the internal network.
+
+| Simulated sessions | Client | Successful requests/s in steady window | Request p95 | Login 503s | Cycles over 10 s | Files verified by count |
+| ---: | --- | ---: | ---: | ---: | ---: | ---: |
+| 1,600 | Docker | 1,600 | 100 ms | 0 | 0 | 76,800 |
+| 1,600 | Windows | 1,601 | 636 ms | 0 | 3,067 | 76,800 |
+| 2,000 | Docker | 1,989 | 1,481 ms | 16 | 64,704 | 95,984 |
+| 2,000 | Windows | 1,636 | 1,432 ms | 0 | 96,000 | 96,000 |
+
+Every cycle scheduled a fresh login, seven product reads, one database write and one 128 KiB PDF upload. All attempted uploads succeeded. The 16 Docker login failures stopped those cycles before upload. The password queue reached its 1.5-second deadline in each of those cases. The Windows run at 2,000 sessions took 592 seconds including the backlog. Only the 1,600-session Docker run in this set passed both the error and timing checks.
+
+These measurements came from local runs before the disconnected-client cleanup change. That change received focused tests. GitHub Actions does not run this sustained benchmark. The disposable stack raised per-IP quotas, used local file storage and omitted external malware scanning. Production capacity depends on independent compute, database and storage headroom, traffic patterns and scaling response time. Validate those limits in staging before committing to a traffic target.
+
 ## Local checks
 
 From the repository root, run `node scripts/test-load-balancer.mjs` and then `node scripts/test-scaling.mjs` with Docker Compose. Both create disposable stacks. The second exercises Redis Cluster routing, a real PostgreSQL standby, fallback to the primary and concurrent quote processing with a test mail transport. Neither models a multi-zone outage. Run backend Jest tests against a separate migrated SQLite file.
 
 ### Sustained mixed traffic
 
-Run from the repository root with Docker Compose and the backend dependencies installed. The 480-second run stores about 9.4 GiB of PDF data plus database files, images, logs and temporary files. Check free space on the Docker host first. The script creates an isolated stack on a random loopback port and removes its volumes on exit.
+For a low-load check, run `npm test -- --runInBand tests/password-work.test.ts tests/session-policy.test.ts tests/web-policy.test.ts` from the backend directory with an isolated test configuration. These tests check queue and authentication behavior without measuring traffic capacity.
+
+Monitor `password_queue_waiting` per replica and changes in `password_queue_cancelled_total`, `password_queue_full_total` and `password_queue_expired_total`. A disconnected client releases its queued slot immediately. A running verification still consumes a worker until completion. Compare verification time with queue wait time before increasing concurrency. For sustained CPU saturation, add capacity on independent hosts and verify database and Redis headroom before raising the autoscaling ceiling. Keep a bounded queue and the overload response even with autoscaling.
+
+Run from the repository root with Docker Compose and the backend dependencies installed. The 480-second run stores about 9.4 GiB (1,600 sessions) or 11.7 GiB (2,000 sessions) of PDF data plus database files, images, logs and temporary files. Check free space on the Docker host first. The script creates an isolated stack on a random loopback port and removes its volumes on exit.
 
 | Command | Path through Nginx |
 | --- | --- |
@@ -16,15 +35,17 @@ Run from the repository root with Docker Compose and the backend dependencies in
 | `node scripts/test-soak.mjs 480 352 docker 3` | Driver container through private Compose DNS |
 | `node scripts/test-soak.mjs 480 352 host 4` | Host with one extra API replica |
 
-The arguments are scheduled duration in seconds (30–600, multiples of ten), maximum driver connections (128–352), driver location and API replica count (3 or 4). Defaults are 120, 352, host and 4. Run one stack at a time. The Docker driver uses the backend image and a read-only mount of the workload module. Its synthetic credential is sent via standard input. It bypasses the published host port while exercising the same Nginx routes. That result only measures the private path.
+The arguments are scheduled duration in seconds (30–600, multiples of ten), maximum driver connections (128–352), driver location, API replica count (3, 4, 5 or 6) and logical sessions (1600 or 2000). Defaults are 120, 352, host, 4 and 1600. Run one stack at a time. The Docker driver uses the backend image and a read-only mount of the workload module. Its synthetic credential is sent via standard input. It bypasses the published host port while exercising the same Nginx routes. That result only measures the private path.
 
-The driver schedules 1,600 logical sessions. Each ten-second cycle uses a fresh synthetic account, one bcrypt login, seven public product reads, one category creation and one 128 KiB PDF upload. This keeps the login workload independent of existing sessions. There are no automatic retries or deadline resets. An incomplete or late cycle, failed request or inconsistent database or file count fails the test. The final cycle can finish after the scheduled duration.
+For 2,000 sessions with five replicas, run `node scripts/test-soak.mjs 480 352 host 5 2000` and then `node scripts/test-soak.mjs 480 352 docker 5 2000`. Keep the same socket budget for comparisons. Each ten-second cycle uses a fresh synthetic account, one bcrypt login, seven public product reads, one category creation and one 128 KiB PDF upload. This keeps the login workload independent of existing sessions. There are no automatic retries or deadline resets. An incomplete or late cycle, failed request or inconsistent database or file count fails the test. The final cycle can finish after the scheduled duration.
 
 The 30-second windows record cumulative errors and late cycles, completed requests per second during the interval, socket assignment wait and time from assignment to response. The first interval includes ramp-up. The final JSON includes the entire run, the steady rate after the first ten seconds through the scheduled end and the average rate including ramp-up and drain. Time after socket assignment includes transport and proxy overhead. Compare multiple runs and account for generator queueing before attributing delays to server code.
 
 Only the disposable benchmark raises per-IP quotas to simulate many clients from one address. The synthetic fixture uses local storage and no external malware scanner. Keep normal security settings in deployments and run the separate authorization and rate-limit checks above. Deployment capacity requires testing with realistic storage, scanning, cache misses and geographically distributed clients.
 
 ## Runtime controls
+
+Nginx balances /api/v1/auth/login by outstanding logins per replica. A busy login response (503) does not remove a replica from this pool. Compare password_queue_full_total and password_queue_expired_total on the private metrics endpoint to distinguish immediate saturation from queue timeouts. Increasing replicas on a CPU-bound host may still leave cycles late. Check the socket wait and schedule lag as well as response times.
 
 Nginx tracks concurrent requests to `/api/v1/upload/` separately from the main API. Each edge routes uploads to a backend with the fewest active uploads. The edge caps this pool at 32 active upstream connections per backend, matching the default 16 active and 16 waiting slots. The process-wide gates still apply across all edges. Keep the route prefix, body size limit and per-client limits aligned with the main API when changing the Nginx configuration. Never replay a sent upload automatically.
 

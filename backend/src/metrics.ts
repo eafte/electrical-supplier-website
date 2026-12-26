@@ -9,7 +9,21 @@ let failures = 0;
 let hits = 0;
 let misses = 0;
 export const uploadMetrics = { rejected: 0, queued: 0, expired: 0 };
+export const passwordQueue = { full: 0, expired: 0, queued: 0 };
+export const passwordBacklog = { waiting: 0, cancelled: 0 };
+export const passwordWait = { seconds: 0, peakMs: 0, overOneSecond: 0 };
 const passwordChecks = { active: 0, peak: 0, total: 0, seconds: 0 };
+const verification = { total: 0, seconds: 0 };
+
+export async function timeVerification(compare: () => Promise<boolean>) {
+  const start = performance.now();
+  try {
+    return await compare();
+  } finally {
+    verification.total++;
+    verification.seconds += (performance.now() - start) / 1000;
+  }
+}
 
 export async function measurePasswordCheck(check: () => Promise<boolean>): Promise<boolean> {
   const start = performance.now();
@@ -59,9 +73,19 @@ export function startMetrics() {
       "api_rejected_total " + rejected, "api_failures_total " + failures,
       "api_duration_seconds_total " + seconds,
       "password_checks_total " + passwordChecks.total,
+      "password_verifications_total " + verification.total,
+      "password_verification_seconds_total " + verification.seconds,
       "password_check_seconds_total " + passwordChecks.seconds,
       "password_checks_active " + passwordChecks.active,
       "password_checks_peak " + passwordChecks.peak,
+      "password_queue_full_total " + passwordQueue.full,
+      "password_queue_expired_total " + passwordQueue.expired,
+      "password_queued_total " + passwordQueue.queued,
+      "password_queue_waiting " + passwordBacklog.waiting,
+      "password_queue_cancelled_total " + passwordBacklog.cancelled,
+      "password_queue_wait_seconds_total " + passwordWait.seconds,
+      "password_queue_wait_ms_peak " + passwordWait.peakMs,
+      "password_queue_wait_over_1s_total " + passwordWait.overOneSecond,
       "upload_capacity_rejected_total " + uploadMetrics.rejected,
       "upload_queued_total " + uploadMetrics.queued,
       "upload_queue_expired_total " + uploadMetrics.expired,

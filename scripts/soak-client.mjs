@@ -28,13 +28,13 @@ function pdf(size) {
 const now = () => performance.now();
 
 // Keep the driver's socket queue visible in the result. Never retry a failed write.
-export async function run(origin, password, sec, cap) {
+export async function run(origin, password, sec, cap, n = 1600) {
   assert(
     /^http:\/\/127\.0\.0\.1:\d+$/.test(origin) ||
       origin === "http://frontend:8080",
   );
-  const n = 1600,
-    kb = 128,
+  assert([1600, 2000].includes(n));
+  const kb = 128,
     free = cap;
   const wait = [],
     wire = [],
@@ -270,6 +270,7 @@ export async function run(origin, password, sec, cap) {
         p50: pct(ms, 50),
         p95: pct(ms, 95),
         p99: pct(ms, 99),
+        over1s: ms.filter((value) => value > 1000).length,
         codes: Object.fromEntries(x.codes),
       };
     }

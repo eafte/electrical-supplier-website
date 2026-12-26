@@ -14,7 +14,7 @@ const cap = Number(process.argv[3] ?? 352);
 const driver = process.argv[4] ?? "host";
 assert(["host", "docker"].includes(driver));
 const replicas = Number(process.argv[5] ?? 4);
-assert([3, 4].includes(replicas));
+assert([3, 4, 5, 6].includes(replicas));
 assert(
   Number.isInteger(seconds) &&
     seconds >= 30 &&
@@ -22,7 +22,9 @@ assert(
     seconds % 10 === 0,
 );
 assert(Number.isInteger(cap) && cap >= 128 && cap <= 352);
-const cycles = seconds * 160;
+const sessions = Number(process.argv[6] ?? 1600);
+assert([1600, 2000].includes(sessions));
+const cycles = (seconds / 10) * sessions;
 const project = "writebench-" + randomBytes(6).toString("hex");
 const env = {
   ...process.env,
@@ -97,12 +99,12 @@ async function runInNetwork(password) {
       `import {run} from "/soak-client.mjs";
      import {readFileSync} from "node:fs";
      const args=JSON.parse(readFileSync(0,"utf8"));
-     const result=await run("http://frontend:8080",args.password,args.seconds,args.cap);
+     const result=await run("http://frontend:8080",args.password,args.seconds,args.cap,args.sessions);
      console.log(JSON.stringify(result));`,
     ],
     { env },
   );
-  job.child.stdin.end(JSON.stringify({ password, seconds, cap }));
+  job.child.stdin.end(JSON.stringify({ password, seconds, cap, sessions }));
   job.child.stdout.pipe(process.stdout, { end: false });
   const { stdout } = await job;
   return JSON.parse(stdout.trim().split(/\r?\n/).at(-1));
@@ -217,7 +219,8 @@ try {
   const result =
     driver === "docker"
       ? await runInNetwork(password)
-      : await run(origin, password, seconds, cap);
+      : await run(origin, password, seconds, cap, sessions);
+  assert.equal(result.n, sessions);
   if (driver === "host") console.log(JSON.stringify(result));
   // Snapshot only aggregate counters from the isolated stack, before teardown.
   const totals = new Map();

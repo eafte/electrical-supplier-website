@@ -1,6 +1,6 @@
 import jwt, { type SignOptions } from "jsonwebtoken";
 import crypto from "crypto";
-import { env } from "../../config/env";
+import { accessTokenKey, env } from "../../config/env";
 import { AuthRepository } from "./repository";
 import { RefreshTokenRepository } from "./refreshToken.repository";
 import { AppError } from "../../middlewares/error.middleware";
@@ -80,9 +80,11 @@ export class AuthService {
     password: string,
     ipAddress?: string,
     userAgent?: string,
+    signal?: AbortSignal,
   ): Promise<LoginResponse> {
+    signal?.throwIfAborted();
     // Find admin by email
-    const admin = await this.repository.findAdminByEmail(email);
+    const admin = await this.repository.findForLogin(email);
 
     if (!admin) {
       logger.security({
@@ -108,7 +110,9 @@ export class AuthService {
     const isPasswordValid = await this.repository.verifyPassword(
       password,
       admin.password,
+      signal,
     );
+    signal?.throwIfAborted();
 
     if (!isPasswordValid) {
       logger.security({
@@ -148,7 +152,7 @@ export class AuthService {
         email: admin.email,
         role: admin.role,
       },
-      env.JWT_SECRET,
+      accessTokenKey,
       {
         // @types/jsonwebtoken uses a stricter string type (ms StringValue)
         expiresIn: env.JWT_EXPIRES_IN as SignOptions["expiresIn"],
@@ -185,7 +189,7 @@ export class AuthService {
 
   async verifyToken(token: string): Promise<any> {
     try {
-      const decoded = jwt.verify(token, env.JWT_SECRET, {
+      const decoded = jwt.verify(token, accessTokenKey, {
         algorithms: ["HS256"],
       });
       return decoded;
@@ -243,7 +247,7 @@ export class AuthService {
           email: admin.email,
           role: admin.role,
         },
-        env.JWT_SECRET,
+        accessTokenKey,
         {
           expiresIn: env.JWT_EXPIRES_IN as SignOptions["expiresIn"],
           algorithm: "HS256",
@@ -312,7 +316,7 @@ export class AuthService {
         email: admin.email,
         role: admin.role,
       },
-      env.JWT_SECRET,
+      accessTokenKey,
       {
         expiresIn: env.JWT_EXPIRES_IN as SignOptions["expiresIn"],
         algorithm: "HS256",

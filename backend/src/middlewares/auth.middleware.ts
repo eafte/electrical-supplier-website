@@ -1,6 +1,6 @@
 import { Request, Response, NextFunction } from "express";
 import jwt from "jsonwebtoken";
-import { env } from "../config/env";
+import { accessTokenKey } from "../config/env";
 import { ApiResponse } from "../utils/response";
 import { asyncHandler } from "./error.middleware";
 
@@ -73,7 +73,7 @@ export const authenticateAdmin = asyncHandler(
 
     try {
       // Verify token
-      const decoded = jwt.verify(token, env.JWT_SECRET, {
+      const decoded = jwt.verify(token, accessTokenKey, {
         algorithms: ["HS256"],
       }) as {
         id: string;
