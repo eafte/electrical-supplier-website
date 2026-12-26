@@ -11,6 +11,14 @@ afterEach(() => jest.restoreAllMocks());
 describe("Session policy", () => {
   const service = new AuthService();
 
+  test("a prepared access key still rejects other keys and algorithms", async () => {
+    const other = jwt.sign({ id: "fixture" }, env.JWT_REFRESH_SECRET, { algorithm: "HS256" });
+    const wrongAlgorithm = jwt.sign({ id: "fixture" }, env.JWT_SECRET, { algorithm: "HS384" });
+    for (const token of [other, wrongAlgorithm]) {
+      await expect(service.verifyToken(token)).rejects.toMatchObject({ statusCode: 401 });
+    }
+  });
+
   test("accepts current HS256 access tokens and rejects expired ones", async () => {
     const sign = (expiresIn: number) => jwt.sign({ id: "fixture" }, env.JWT_SECRET, { expiresIn });
     await expect(service.verifyToken(sign(300))).resolves.toMatchObject({ id: "fixture" });

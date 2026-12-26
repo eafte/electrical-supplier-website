@@ -1,4 +1,4 @@
-import { randomBytes } from "node:crypto";
+import { createSecretKey, randomBytes } from "node:crypto";
 import dotenv from "dotenv";
 import fs from "fs";
 import path from "path";
@@ -329,3 +329,6 @@ if (env.NODE_ENV === "production") {
 
 export const isDevelopment = env.NODE_ENV === "development";
 export const isProduction = env.NODE_ENV === "production";
+
+// Parse the configured HMAC key once per process, never cache token decisions.
+export const accessTokenKey = createSecretKey(Buffer.from(env.JWT_SECRET, "utf8"));

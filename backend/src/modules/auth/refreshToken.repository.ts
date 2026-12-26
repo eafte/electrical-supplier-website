@@ -18,6 +18,7 @@ export class RefreshTokenRepository {
   }) {
     return await prisma.refreshToken.create({
       data,
+      select: { id: true },
     });
   }
 

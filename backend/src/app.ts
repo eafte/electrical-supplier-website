@@ -46,6 +46,8 @@ export const createApp = (): Application => {
     customErrorMessage: (req, res, err) => {
       return `${req.method} ${req.url?.split("?", 1)[0]} ${res.statusCode} - ${err.message}`;
     },
+    // Serialize only the allowlisted fields without building full HTTP objects first.
+    wrapSerializers: false,
     // Keep query values, bodies and credentials out of HTTP access logs.
     serializers: {
       req: (req) => ({ id: req.id, method: req.method, url: req.url?.split("?", 1)[0] }),

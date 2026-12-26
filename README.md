@@ -2,6 +2,8 @@
 
 [Scaling, failover and deployment checks](docs/scaling.md)
 
+The API scales horizontally behind Nginx with separate login and upload balancing, bounded queues, shared Redis state and Kubernetes autoscaling templates. [Local results for 1,600 and 2,000 simulated sessions](docs/scaling.md#local-load-results) include response times, overloads and the limits of the test hardware.
+
 [![Node.js](https://img.shields.io/badge/Node.js-22.19.0-339933?logo=node.js&logoColor=white)](https://nodejs.org/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.x-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 [![React](https://img.shields.io/badge/React-18-61DAFB?logo=react&logoColor=0B0F14)](https://react.dev/)

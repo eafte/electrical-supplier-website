@@ -1,5 +1,5 @@
 import { prisma } from "../../config/db";
-import { measurePasswordCheck } from "../../metrics";
+import { measurePasswordCheck, timeVerification } from "../../metrics";
 import { passwordWork } from "./password-work";
 import bcrypt from "bcrypt";
 import legacyBcrypt from "bcryptjs";
@@ -31,6 +31,17 @@ import { Admin } from "@prisma/client";
  * @see {@link https://github.com/kelektiv/node.bcrypt.js bcrypt documentation}
  */
 export class AuthRepository {
+  // Password login needs the 2FA flag, never the encrypted seed or backup codes.
+  async findForLogin(email: string) {
+    return prisma.admin.findUnique({
+      where: { email },
+      select: {
+        id: true, email: true, name: true, role: true, password: true,
+        isActive: true, twoFactorEnabled: true,
+      },
+    });
+  }
+
   async findAdminByEmail(email: string): Promise<Admin | null> {
     return prisma.admin.findUnique({
       where: { email },
@@ -76,13 +87,15 @@ export class AuthRepository {
   async verifyPassword(
     plainPassword: string,
     hashedPassword: string,
+    signal?: AbortSignal,
   ): Promise<boolean> {
     // Keep the previous verifier for legacy prefixes outside native bcrypt's
     // supported 2a/2b formats. Never retry a failed native comparison.
-    if (hashedPassword.startsWith("$2y$") || hashedPassword.startsWith("$2$")) {
-      return measurePasswordCheck(() => passwordWork(() => legacyBcrypt.compare(plainPassword, hashedPassword)));
-    }
-    return measurePasswordCheck(() => passwordWork(() => bcrypt.compare(plainPassword, hashedPassword)));
+    const legacy = hashedPassword.startsWith("$2y$") || hashedPassword.startsWith("$2$");
+    const compare = legacy
+      ? () => legacyBcrypt.compare(plainPassword, hashedPassword)
+      : () => bcrypt.compare(plainPassword, hashedPassword);
+    return measurePasswordCheck(() => passwordWork(() => timeVerification(compare), signal));
   }
 
   async hashPassword(password: string): Promise<string> {
